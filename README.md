@@ -55,7 +55,9 @@ for your children.
 5. **Apply:** it writes the age into the item's **Custom rating** field. Jellyfin's parental filter checks
    that field before the official rating, and metadata refreshes never overwrite it. For a series, the
    rating also applies to all its seasons and episodes.
-6. **Show (optional):** it can also display the age on the item's page, in place of the official rating.
+6. **Keyword rules (optional):** the title's tags (TMDB keywords) can raise the age for themes that rating
+   boards often underrate, such as sex comedies or sexual violence. See [Keyword rules](#keyword-rules).
+7. **Show (optional):** it can also display the age on the item's page, in place of the official rating.
 
 | Title | FR | DE | US | GB | Sorted ages | Upper median | **Smart Rating** |
 |---|---|---|---|---|---|---|---|
@@ -108,6 +110,8 @@ Updates then show up in the catalog like any official plugin.
 | Countries | `FR,DE,US,GB` | ISO 3166-1 codes, comma-separated (`UK` is accepted for `GB`). |
 | Method | Upper median | `Upper median` (recommended), `Median` (average of the two middle values) or `Maximum` (strictest country wins). |
 | Minimum rated countries | `2` | Below this, the item keeps its official rating. |
+| Keyword rules – mode | Simulation | `Simulation`, `Appliquer` (apply) or `Désactivé` (disabled). See [Keyword rules](#keyword-rules). |
+| Keyword rules – rules | see below | One line per age: `16: teen sex comedy, nudity`. |
 | Show the computed age on the item's page | ❌ | Also replaces the official rating shown on the page (for example `FR-TP` becomes `16`) and locks that field so metadata refreshes keep it. The original value is restored when the option is turned off (on the next run) or by the *Remove computed ratings* task. |
 | Keep manual custom ratings | ✅ | A custom rating you typed yourself is never overwritten. |
 
@@ -115,6 +119,35 @@ Updates then show up in the catalog like any official plugin.
 > parental controls but is not shown on the page. The badge keeps showing the official rating. To check a title,
 > open **Edit metadata**, or log in with the child's account. To see the computed age on the page, turn on
 > *Show the computed age on the item's page*.
+
+### Keyword rules
+
+National boards focus on violence and language and are often lenient with sexual content. *American Pie*,
+for example, is rated 12 in France and Germany. Keyword rules use the tags Jellyfin already imports from TMDB
+(the *Tags* line on the item's page) to raise the age of such titles.
+
+```
+18: pornography, erotic movie, softcore
+16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, incest, torture, gore, drug addiction, heroin, suicide
+14: sex, drug use, cocaine
+```
+
+- One line per age, keywords separated by commas. Lines starting with `#` are ignored.
+- Rules **only raise** the age: final age = max(country age, highest matching rule), rounded up to the next profile level.
+- Matching is on the **whole tag**, ignoring case: `sex` does not match `sussex`, `sexy` or `sex education`.
+- They also apply to titles rated in a single country, on top of their official rating.
+- Avoid generic tags such as `violence`, `murder` or `death`: many all-audience films (Harry Potter, Marvel…) have them.
+
+| Mode | Behaviour |
+|---|---|
+| **Simulation** (default) | Nothing is changed. Each title that would be raised is logged as `[simulation] le mot-clé « … » ferait passer l'âge de 12 à 16`. |
+| **Appliquer** (Apply) | The rules raise the age. The log line ends with `; mot-clé « teen sex comedy » -> 16`. |
+| **Désactivé** (Disabled) | Rules are ignored. |
+
+Start with the simulation, run a recalculation, read the `[simulation]` lines, adjust the rules, then switch to *Appliquer*.
+
+> TMDB keywords are entered by the community. Some films have many, others almost none, so rules will not catch
+> everything. Manual overrides remain the way to handle a specific title.
 
 ### Scheduled tasks
 

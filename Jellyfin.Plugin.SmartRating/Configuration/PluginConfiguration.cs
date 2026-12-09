@@ -21,6 +21,21 @@ public enum CombineStrategy
 }
 
 /// <summary>
+/// Mode des règles par mots-clés.
+/// </summary>
+public enum KeywordRulesMode
+{
+    /// <summary>Règles ignorées.</summary>
+    Disabled = 0,
+
+    /// <summary>Simulation : les films qui monteraient sont seulement listés dans les journaux.</summary>
+    Simulate = 1,
+
+    /// <summary>Les règles relèvent réellement l'âge.</summary>
+    Apply = 2
+}
+
+/// <summary>
 /// Configuration du plugin.
 /// </summary>
 public class PluginConfiguration : BasePluginConfiguration
@@ -54,6 +69,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether a custom rating entered by hand in Jellyfin is kept as is.
     /// </summary>
     public bool RespectManualRatings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets how the keyword rules are used.
+    /// </summary>
+    public KeywordRulesMode KeywordMode { get; set; } = KeywordRulesMode.Simulate;
+
+    /// <summary>
+    /// Gets or sets the keyword rules: one line per age, e.g. "16: teen sex comedy, nudity".
+    /// </summary>
+    public string KeywordRules { get; set; } = Services.KeywordRules.Default;
 
     /// <summary>
     /// Gets or sets a value indicating whether the computed age also replaces the official rating shown on the

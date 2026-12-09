@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -58,6 +59,7 @@ public sealed class SmartRatingService
     private readonly RatingStateStore _state;
     private readonly ILogger<SmartRatingService> _logger;
     private readonly SemaphoreSlim _writeLock = new(1);
+    private (string Text, KeywordRules Rules)? _keywordRulesCache;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SmartRatingService"/> class.
@@ -168,29 +170,88 @@ public sealed class SmartRatingService
             .Where(kv => countries.Contains(kv.Key, StringComparer.OrdinalIgnoreCase))
             .ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
 
-        var result = RatingCalculator.Compute(selected, ResolveAge, GetLevels(), config.Strategy, config.MinimumCountries);
-        if (result is null)
+        var levels = GetLevels();
+        var result = RatingCalculator.Compute(selected, ResolveAge, levels, config.Strategy, config.MinimumCountries);
+        var found = string.Join(", ", selected.Select(kv => $"{kv.Key}={kv.Value}"));
+
+        // Âge de départ : celui des pays, sinon (pas assez de pays) la classification officielle actuelle.
+        // Si la fiche affiche l'âge calculé, la vraie classification officielle est dans la sauvegarde.
+        var backup = _state.GetBackup(item.Id);
+        var official = backup is not null ? backup.OfficialRating : item.OfficialRating;
+
+        int? baseAge = result?.FinalAge;
+        var detail = result?.Describe() ?? $"{found} (pas assez de pays, classification officielle : {official ?? "aucune"})";
+        if (baseAge is null && !string.IsNullOrEmpty(official))
         {
-            _logger.LogInformation(
-                "{Name} : pas assez de classifications ({Found})",
-                item.Name,
-                string.Join(", ", selected.Select(kv => $"{kv.Key}={kv.Value}")));
+            baseAge = _localization.GetRatingScore(official, item.GetPreferredMetadataCountryCode())?.Score;
+        }
+
+        // Règles par mots-clés : ne peuvent que relever l'âge.
+        var finalAge = baseAge;
+        var keywordMatch = config.KeywordMode == KeywordRulesMode.Disabled ? null : GetKeywordRules(config).Evaluate(item.Tags);
+        if (keywordMatch is not null && (baseAge is null || keywordMatch.Age > baseAge.Value))
+        {
+            var raised = RatingCalculator.SnapUp(keywordMatch.Age, levels);
+            if (config.KeywordMode == KeywordRulesMode.Apply)
+            {
+                finalAge = raised;
+                detail += $" ; mot-clé « {keywordMatch.Keyword} » -> {raised}";
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "{Name} : [simulation] le mot-clé « {Keyword} » ferait passer l'âge de {From} à {To}",
+                    item.Name,
+                    keywordMatch.Keyword,
+                    baseAge?.ToString(CultureInfo.InvariantCulture) ?? "aucun",
+                    raised);
+            }
+        }
+
+        // Rien de calculé par les pays et aucun mot-clé appliqué : on garde la classification officielle.
+        if (result is null && finalAge == baseAge)
+        {
+            _logger.LogInformation("{Name} : pas assez de classifications ({Found})", item.Name, found);
+
+            // Une valeur écrite auparavant (ex. par une règle depuis retirée) ne doit pas rester figée.
+            if (written is not null && string.Equals(item.CustomRating, written, StringComparison.Ordinal))
+            {
+                await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await ApplyAsync(item, null, false, cancellationToken).ConfigureAwait(false);
+                    _state.Set(item.Id, null);
+                }
+                finally
+                {
+                    _writeLock.Release();
+                }
+
+                return ProcessOutcome.Removed;
+            }
+
             return ProcessOutcome.NoData;
         }
 
-        if (string.Equals(item.CustomRating, result.RatingString, StringComparison.Ordinal)
-            && !NeedsOfficialSync(item, result.RatingString, config.ShowOnDetails))
+        if (finalAge is null)
         {
-            _state.Set(item.Id, result.RatingString);
+            return ProcessOutcome.NoData;
+        }
+
+        var ratingString = finalAge.Value.ToString(CultureInfo.InvariantCulture);
+        if (string.Equals(item.CustomRating, ratingString, StringComparison.Ordinal)
+            && !NeedsOfficialSync(item, ratingString, config.ShowOnDetails))
+        {
+            _state.Set(item.Id, ratingString);
             return ProcessOutcome.Unchanged;
         }
 
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _logger.LogInformation("{Name} : {Detail}", item.Name, result.Describe());
-            await ApplyAsync(item, result.RatingString, config.ShowOnDetails, cancellationToken).ConfigureAwait(false);
-            _state.Set(item.Id, result.RatingString);
+            _logger.LogInformation("{Name} : {Detail}", item.Name, detail);
+            await ApplyAsync(item, ratingString, config.ShowOnDetails, cancellationToken).ConfigureAwait(false);
+            _state.Set(item.Id, ratingString);
         }
         finally
         {
@@ -300,6 +361,26 @@ public sealed class SmartRatingService
         {
             _writeLock.Release();
         }
+    }
+
+    private KeywordRules GetKeywordRules(PluginConfiguration config)
+    {
+        // Les règles ne sont relues que si le texte de la configuration a changé.
+        var text = config.KeywordRules ?? string.Empty;
+        var cached = _keywordRulesCache;
+        if (cached is not null && string.Equals(cached.Value.Text, text, StringComparison.Ordinal))
+        {
+            return cached.Value.Rules;
+        }
+
+        var rules = KeywordRules.Parse(text);
+        foreach (var error in rules.Errors)
+        {
+            _logger.LogWarning("Règle de mots-clés illisible, ignorée : « {Line} » (format attendu : « 16: mot-clé, autre mot-clé »)", error);
+        }
+
+        _keywordRulesCache = (text, rules);
+        return rules;
     }
 
     private bool IsInSelectedLibraries(BaseItem item, PluginConfiguration config)

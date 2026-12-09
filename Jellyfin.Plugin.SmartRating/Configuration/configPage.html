@@ -5,7 +5,7 @@
     <title>Smart Rating</title>
 </head>
 <body>
-    <div id="SmartRatingConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div id="SmartRatingConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
         <div data-role="content">
             <div class="content-primary">
                 <h2>Smart Rating</h2>
@@ -62,6 +62,35 @@
                         <input id="MinimumCountries" type="number" is="emby-input" min="1" max="10" />
                         <div class="fieldDescription">En dessous, l'élément n'est pas modifié (la classification officielle reste utilisée).</div>
                     </div>
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Règles par mots-clés</h3>
+                        <div class="fieldDescription" style="margin-bottom:1em;">
+                            Relèvent l'âge selon les étiquettes du film ou de la série (mots-clés TMDB, en anglais, visibles sur la fiche).
+                            Elles ne peuvent que monter l'âge, jamais le baisser. Correspondance sur l'étiquette entière, sans tenir compte des majuscules.
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="KeywordMode">Mode</label>
+                            <select is="emby-select" id="KeywordMode" class="emby-select-withcolor emby-select">
+                                <option value="Simulate">Simulation : lister dans les journaux sans rien modifier</option>
+                                <option value="Apply">Appliquer</option>
+                                <option value="Disabled">Désactivé</option>
+                            </select>
+                            <div class="fieldDescription">
+                                Commencez par la simulation : après un recalcul, cherchez « [simulation] » dans les journaux pour voir quels films monteraient.
+                            </div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="KeywordRules">Règles</label>
+                            <textarea is="emby-textarea" id="KeywordRules" rows="6" class="emby-textarea" style="font-family:monospace;"></textarea>
+                            <div class="fieldDescription">
+                                Une ligne par âge : <code>16: teen sex comedy, nudity, rape</code>. Les lignes commençant par # sont ignorées.
+                                Évitez les mots-clés trop courants comme « violence » ou « murder », présents sur beaucoup de films tout public.
+                            </div>
+                        </div>
+                        <button is="emby-button" type="button" id="ResetKeywordRules" class="raised emby-button">
+                            <span>Rétablir les règles par défaut</span>
+                        </button>
+                    </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="ShowOnDetails" type="checkbox" is="emby-checkbox" />
@@ -98,6 +127,15 @@
             (function () {
                 var pluginId = '8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34';
                 var page = document.querySelector('#SmartRatingConfigPage');
+                // Identique à KeywordRules.Default côté serveur.
+                var defaultKeywordRules =
+                    '18: pornography, erotic movie, softcore\n'
+                    + '16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, incest, torture, gore, drug addiction, heroin, suicide\n'
+                    + '14: sex, drug use, cocaine';
+
+                page.querySelector('#ResetKeywordRules').addEventListener('click', function () {
+                    page.querySelector('#KeywordRules').value = defaultKeywordRules;
+                });
 
                 function save() {
                     Dashboard.showLoadingMsg();
@@ -109,6 +147,8 @@
                         config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
                         config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
                         config.ShowOnDetails = page.querySelector('#ShowOnDetails').checked;
+                        config.KeywordMode = page.querySelector('#KeywordMode').value;
+                        config.KeywordRules = page.querySelector('#KeywordRules').value;
                         config.LibraryIds = Array.prototype.map.call(
                             page.querySelectorAll('#Libraries input:checked'),
                             function (c) { return c.getAttribute('data-id'); });
@@ -153,6 +193,9 @@
                         var strategies = { 0: 'Median', 1: 'Maximum', 2: 'UpperMedian' };
                         page.querySelector('#Strategy').value = strategies[config.Strategy] || config.Strategy || 'UpperMedian';
                         page.querySelector('#ShowOnDetails').checked = !!config.ShowOnDetails;
+                        var keywordModes = { 0: 'Disabled', 1: 'Simulate', 2: 'Apply' };
+                        page.querySelector('#KeywordMode').value = keywordModes[config.KeywordMode] || config.KeywordMode || 'Simulate';
+                        page.querySelector('#KeywordRules').value = config.KeywordRules || defaultKeywordRules;
                         page.querySelector('#MinimumCountries').value = config.MinimumCountries;
                         page.querySelector('#RespectManualRatings').checked = config.RespectManualRatings;
                         Dashboard.hideLoadingMsg();

@@ -7,6 +7,16 @@ The section of each version is shown in Jellyfin's plugin catalog and in the Git
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
+### Added
+- **Keyword rules**: raise the age from the title's tags (TMDB keywords), for themes the national boards rate too leniently. One line per age, for example `16: teen sex comedy, nudity, rape`. Rules can only raise the age, never lower it, and match whole tags only (`sex` does not match `sussex` or `sex education`). They also apply to titles rated in a single country.
+- **Simulation mode**, on by default: the titles that would be raised are listed in the logs (search for `[simulation]`) and nothing is changed. Switch to *Appliquer* once the list looks right.
+- Default rules cover clearly adult themes only (sex comedies, nudity, sexual violence, torture, gore, drug addiction, suicide). Generic tags such as `violence` or `murder` are left out on purpose, because many all-audience films have them.
+
+### Changed
+- A rating written earlier by the plugin is now removed when the title no longer has enough data (for example after a keyword rule is deleted), instead of staying frozen.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added
