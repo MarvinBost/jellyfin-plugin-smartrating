@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.SmartRating.Services;
@@ -12,26 +14,33 @@ namespace Jellyfin.Plugin.SmartRating.Services;
 /// </summary>
 public sealed class RatingStateStore
 {
+    private const string LegacyFileName = "written-ratings.json";
+
     private readonly object _lock = new();
     private readonly ILogger<RatingStateStore> _logger;
+    private readonly IApplicationPaths _paths;
     private Dictionary<Guid, string>? _state;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RatingStateStore"/> class.
     /// </summary>
+    /// <param name="paths">Chemins de l'application.</param>
     /// <param name="logger">Logger.</param>
-    public RatingStateStore(ILogger<RatingStateStore> logger)
+    public RatingStateStore(IApplicationPaths paths, ILogger<RatingStateStore> logger)
     {
+        _paths = paths;
         _logger = logger;
     }
 
-    private static string FilePath
+    // plugins/configurations/ ne dépend pas de la version du plugin, contrairement à
+    // DataFolderPath (plugins/Jellyfin.Plugin.SmartRating_<version>/) : l'état survit aux mises à jour.
+    private string FilePath
     {
         get
         {
-            var dir = Plugin.Instance?.DataFolderPath ?? AppContext.BaseDirectory;
+            var dir = _paths.PluginConfigurationsPath;
             Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "written-ratings.json");
+            return Path.Combine(dir, "Jellyfin.Plugin.SmartRating.state.json");
         }
     }
 
@@ -95,9 +104,18 @@ public sealed class RatingStateStore
         try
         {
             var path = FilePath;
-            _state = File.Exists(path)
-                ? JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllText(path)) ?? new()
-                : new();
+            if (File.Exists(path))
+            {
+                _state = JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllText(path)) ?? new();
+            }
+            else
+            {
+                _state = ImportLegacyState();
+                if (_state.Count > 0)
+                {
+                    Save(_state);
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -106,6 +124,45 @@ public sealed class RatingStateStore
         }
 
         return _state;
+    }
+
+    /// <summary>
+    /// Reprend l'état de la version 1.0.0, enregistré dans plugins/Jellyfin.Plugin.SmartRating*/written-ratings.json.
+    /// En cas de plusieurs dossiers, le fichier le plus récent l'emporte.
+    /// </summary>
+    private Dictionary<Guid, string> ImportLegacyState()
+    {
+        var merged = new Dictionary<Guid, string>();
+        var pluginsPath = _paths.PluginsPath;
+        if (!Directory.Exists(pluginsPath))
+        {
+            return merged;
+        }
+
+        var files = Directory.EnumerateDirectories(pluginsPath, "Jellyfin.Plugin.SmartRating*")
+            .Select(d => Path.Combine(d, LegacyFileName))
+            .Where(File.Exists)
+            .OrderBy(File.GetLastWriteTimeUtc);
+
+        foreach (var file in files)
+        {
+            try
+            {
+                var data = JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllText(file));
+                foreach (var (id, value) in data ?? new())
+                {
+                    merged[id] = value;
+                }
+
+                _logger.LogInformation("État Smart Rating repris depuis {File} ({Count} éléments)", file, data?.Count ?? 0);
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Ancien état illisible : {File}", file);
+            }
+        }
+
+        return merged;
     }
 
     private void Save(Dictionary<Guid, string> state)

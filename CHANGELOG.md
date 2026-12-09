@@ -7,6 +7,11 @@ The section of each version is shown in Jellyfin's plugin catalog and in the Git
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-09
+
+### Fixed
+- The list of ratings written by the plugin was stored in a folder whose name includes the plugin version. After an update, the plugin lost that list and treated its own ratings as manual overrides, so it never updated them again. The list now lives in `plugins/configurations/`, which does not change between versions, and the lists written by earlier versions are imported automatically.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
