@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Jellyfin.Plugin.SmartRating.Tests/Jellyfin.Plugin.SmartRating.Tests.csproj" />
+  <Project Path="Jellyfin.Plugin.SmartRating/Jellyfin.Plugin.SmartRating.csproj" />
+</Solution>

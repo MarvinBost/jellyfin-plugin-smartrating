@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Smart Rating</title>
+</head>
+<body>
+    <div id="SmartRatingConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <h2>Smart Rating</h2>
+                <p>
+                    Calcule l'âge minimum de chaque film et série à partir des classifications de plusieurs pays
+                    (récupérées sur TMDB), et l'écrit dans le champ <em>Classification personnalisée</em>,
+                    qui est prioritaire sur la classification officielle pour le contrôle parental.
+                    Le résultat est arrondi au palier supérieur proposé dans les profils
+                    (0, 6, 9, 10, 12, 13, 14, 16, 18).
+                </p>
+                <form id="SmartRatingConfigForm">
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="Enabled" type="checkbox" is="emby-checkbox" />
+                            <span>Traiter automatiquement les nouveaux éléments</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Recalcule après chaque actualisation des métadonnées d'un film ou d'une série.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">Clé API TMDB</label>
+                        <input id="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">
+                            Clé API (v3) ou jeton d'accès en lecture (v4), gratuit sur
+                            <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org/settings/api</a>.
+                        </div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Countries">Pays utilisés</label>
+                        <input id="Countries" type="text" is="emby-input" />
+                        <div class="fieldDescription">Codes pays séparés par des virgules (UK est accepté pour GB). Exemple : FR,DE,US,GB</div>
+                    </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Strategy">Méthode de calcul</label>
+                        <select is="emby-select" id="Strategy" class="emby-select-withcolor emby-select">
+                            <option value="Median">Médiane (recommandé)</option>
+                            <option value="Maximum">Maximum (le plus strict)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinimumCountries">Nombre minimum de pays classifiés</label>
+                        <input id="MinimumCountries" type="number" is="emby-input" min="1" max="10" />
+                        <div class="fieldDescription">En dessous, l'élément n'est pas modifié (la classification officielle reste utilisée).</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="RespectManualRatings" type="checkbox" is="emby-checkbox" />
+                            <span>Conserver les classifications personnalisées saisies à la main</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Pour forcer un âge sur un titre : Modifier les métadonnées → Classification personnalisée (ex. 16).
+                            Le plugin n'y touchera plus.
+                        </div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Enregistrer</span>
+                        </button>
+                        <button is="emby-button" type="button" id="RunNow" class="raised block emby-button">
+                            <span>Enregistrer et recalculer toute la bibliothèque</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34';
+                var page = document.querySelector('#SmartRatingConfigPage');
+
+                function save() {
+                    Dashboard.showLoadingMsg();
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.Enabled = page.querySelector('#Enabled').checked;
+                        config.TmdbApiKey = page.querySelector('#TmdbApiKey').value.trim();
+                        config.Countries = page.querySelector('#Countries').value;
+                        config.Strategy = page.querySelector('#Strategy').value;
+                        config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
+                        config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        page.querySelector('#Enabled').checked = config.Enabled;
+                        page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
+                        page.querySelector('#Countries').value = config.Countries || 'FR,DE,US,GB';
+                        page.querySelector('#Strategy').value = config.Strategy === 1 || config.Strategy === 'Maximum' ? 'Maximum' : 'Median';
+                        page.querySelector('#MinimumCountries').value = config.MinimumCountries;
+                        page.querySelector('#RespectManualRatings').checked = config.RespectManualRatings;
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#SmartRatingConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    save();
+                    return false;
+                });
+
+                page.querySelector('#RunNow').addEventListener('click', function () {
+                    save().then(function () {
+                        return ApiClient.getScheduledTasks();
+                    }).then(function (tasks) {
+                        var task = tasks.filter(function (t) { return t.Key === 'SmartRatingRecalculate'; })[0];
+                        if (!task) {
+                            Dashboard.alert('Tâche introuvable.');
+                            return;
+                        }
+                        return ApiClient.startScheduledTask(task.Id).then(function () {
+                            Dashboard.alert('Recalcul lancé. Suivi dans Tableau de bord → Tâches planifiées.');
+                        });
+                    });
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

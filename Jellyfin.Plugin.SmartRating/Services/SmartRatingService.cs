@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Jellyfin.Plugin.SmartRating.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Globalization;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.SmartRating.Services;
+
+/// <summary>
+/// Issue du traitement d'un élément.
+/// </summary>
+public enum ProcessOutcome
+{
+    /// <summary>Type non concerné (ni film ni série).</summary>
+    NotApplicable,
+
+    /// <summary>Plugin non configuré (pas de clé TMDB).</summary>
+    NotConfigured,
+
+    /// <summary>Pas d'identifiant TMDB.</summary>
+    NoTmdbId,
+
+    /// <summary>Pas assez de classifications.</summary>
+    NoData,
+
+    /// <summary>Classification saisie manuellement, conservée.</summary>
+    ManualKept,
+
+    /// <summary>Déjà à jour.</summary>
+    Unchanged,
+
+    /// <summary>Classification mise à jour.</summary>
+    Updated
+}
+
+/// <summary>
+/// Calcule et applique la classification d'un film ou d'une série.
+/// </summary>
+public sealed class SmartRatingService
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly ILocalizationManager _localization;
+    private readonly TmdbCertificationClient _tmdb;
+    private readonly RatingStateStore _state;
+    private readonly ILogger<SmartRatingService> _logger;
+    private readonly SemaphoreSlim _writeLock = new(1);
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SmartRatingService"/> class.
+    /// </summary>
+    /// <param name="libraryManager">Library manager.</param>
+    /// <param name="localization">Localization manager.</param>
+    /// <param name="tmdb">Client TMDB.</param>
+    /// <param name="state">État du plugin.</param>
+    /// <param name="logger">Logger.</param>
+    public SmartRatingService(
+        ILibraryManager libraryManager,
+        ILocalizationManager localization,
+        TmdbCertificationClient tmdb,
+        RatingStateStore state,
+        ILogger<SmartRatingService> logger)
+    {
+        _libraryManager = libraryManager;
+        _localization = localization;
+        _tmdb = tmdb;
+        _state = state;
+        _logger = logger;
+    }
+
+    private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+    /// <summary>
+    /// Indique si l'élément est concerné par le plugin.
+    /// </summary>
+    /// <param name="item">Élément.</param>
+    /// <returns>True pour un film ou une série.</returns>
+    public static bool IsSupported(BaseItem item) => item is Movie or Series;
+
+    /// <summary>
+    /// Traite un élément.
+    /// </summary>
+    /// <param name="item">Film ou série.</param>
+    /// <param name="cancellationToken">Jeton d'annulation.</param>
+    /// <returns>Le résultat.</returns>
+    public async Task<ProcessOutcome> ProcessAsync(BaseItem item, CancellationToken cancellationToken)
+    {
+        if (!IsSupported(item))
+        {
+            return ProcessOutcome.NotApplicable;
+        }
+
+        var config = Config;
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
+        {
+            return ProcessOutcome.NotConfigured;
+        }
+
+        var written = _state.Get(item.Id);
+        if (config.RespectManualRatings
+            && !string.IsNullOrEmpty(item.CustomRating)
+            && !string.Equals(item.CustomRating, written, StringComparison.Ordinal))
+        {
+            _logger.LogDebug("{Name} : classification manuelle « {Rating} » conservée", item.Name, item.CustomRating);
+            return ProcessOutcome.ManualKept;
+        }
+
+        var tmdbId = item.GetProviderId(MetadataProvider.Tmdb);
+        if (string.IsNullOrEmpty(tmdbId))
+        {
+            return ProcessOutcome.NoTmdbId;
+        }
+
+        var apiKey = config.TmdbApiKey.Trim();
+        var all = item is Series
+            ? await _tmdb.GetSeriesCertificationsAsync(tmdbId, apiKey, cancellationToken).ConfigureAwait(false)
+            : await _tmdb.GetMovieCertificationsAsync(tmdbId, apiKey, cancellationToken).ConfigureAwait(false);
+        if (all is null)
+        {
+            return ProcessOutcome.NoData;
+        }
+
+        var countries = ParseCountries(config.Countries);
+        var selected = all
+            .Where(kv => countries.Contains(kv.Key, StringComparer.OrdinalIgnoreCase))
+            .ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
+
+        var result = RatingCalculator.Compute(selected, ResolveAge, GetLevels(), config.Strategy, config.MinimumCountries);
+        if (result is null)
+        {
+            _logger.LogInformation(
+                "{Name} : pas assez de classifications ({Found})",
+                item.Name,
+                string.Join(", ", selected.Select(kv => $"{kv.Key}={kv.Value}")));
+            return ProcessOutcome.NoData;
+        }
+
+        if (string.Equals(item.CustomRating, result.RatingString, StringComparison.Ordinal))
+        {
+            _state.Set(item.Id, result.RatingString);
+            return ProcessOutcome.Unchanged;
+        }
+
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _logger.LogInformation("{Name} : {Detail}", item.Name, result.Describe());
+            await ApplyAsync(item, result.RatingString, cancellationToken).ConfigureAwait(false);
+            _state.Set(item.Id, result.RatingString);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+
+        return ProcessOutcome.Updated;
+    }
+
+    /// <summary>
+    /// Retire toutes les classifications écrites par le plugin (sauf celles modifiées depuis à la main).
+    /// </summary>
+    /// <param name="progress">Progression.</param>
+    /// <param name="cancellationToken">Jeton d'annulation.</param>
+    /// <returns>Nombre d'éléments remis à zéro.</returns>
+    public async Task<int> RemoveAllAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        var all = _state.GetAll();
+        var done = 0;
+        var removed = 0;
+        foreach (var (id, value) in all)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var item = _libraryManager.GetItemById(id);
+            if (item is not null && string.Equals(item.CustomRating, value, StringComparison.Ordinal))
+            {
+                await ApplyAsync(item, null, cancellationToken).ConfigureAwait(false);
+                removed++;
+            }
+
+            _state.Set(id, null);
+            progress.Report(100.0 * ++done / Math.Max(1, all.Count));
+        }
+
+        return removed;
+    }
+
+    private static HashSet<string> ParseCountries(string value) =>
+        value.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+             .Select(c => c.Equals("UK", StringComparison.OrdinalIgnoreCase) ? "GB" : c.ToUpperInvariant())
+             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private int? ResolveAge(string certification, string country)
+    {
+        // On s'appuie sur les tables de classification de Jellyfin lui-même (US R = 17, UK 15 = 15, FSK 16 = 16...).
+        var score = _localization.GetRatingScore(certification, country.ToLowerInvariant());
+        return score?.Score;
+    }
+
+    private int[] GetLevels()
+    {
+        // Paliers proposés dans le profil utilisateur (« Classification parentale maximale »).
+        // Les valeurs spéciales (X = 1000...) sont ignorées.
+        var levels = _localization.GetParentalRatings()
+            .Select(r => r.RatingScore?.Score ?? r.Value ?? -1)
+            .Where(s => s is >= 0 and < 100)
+            .Distinct()
+            .OrderBy(s => s)
+            .ToArray();
+
+        return levels.Length > 0 ? levels : [0, 6, 9, 10, 12, 13, 14, 16, 18];
+    }
+
+    private async Task ApplyAsync(BaseItem item, string? rating, CancellationToken cancellationToken)
+    {
+        item.CustomRating = rating;
+
+        // Recalcule InheritedParentalRatingValue, la valeur réellement filtrée en base.
+        item.OnMetadataChanged();
+        await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+
+        // Les saisons et épisodes héritent de la classification personnalisée de la série :
+        // il faut recalculer et enregistrer leur score pour que le filtrage en base suive.
+        if (item is Series series)
+        {
+            foreach (var child in series.GetRecursiveChildren())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (child.OnMetadataChanged() != ItemUpdateType.None)
+                {
+                    await child.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+}

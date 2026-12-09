@@ -1,0 +1,17 @@
+---
+name: "Smart Rating"
+guid: "8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34"
+version: "1.0.0.0"
+targetAbi: "12.2.0.0"
+framework: "net10.0"
+overview: "Classification parentale calculée à partir de plusieurs pays"
+description: >
+  Récupère sur TMDB les classifications FR, DE, US et GB de chaque film et série,
+  calcule la médiane des âges et l'écrit dans la classification personnalisée,
+  utilisée par le contrôle parental de Jellyfin.
+category: "Metadata"
+owner: "local"
+artifacts:
+- "Jellyfin.Plugin.SmartRating.dll"
+changelog: >
+  Version initiale.
