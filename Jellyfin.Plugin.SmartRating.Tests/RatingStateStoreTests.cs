@@ -61,6 +61,20 @@ public sealed class RatingStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void ClassificationOfficielleDOrigine_EstConserveeEtSupprimable()
+    {
+        var id = Guid.NewGuid();
+        CreateStore().SetBackup(id, new OfficialRatingBackup("FR-TP", WasLocked: false));
+
+        var store = CreateStore();
+        Assert.Equal(new OfficialRatingBackup("FR-TP", false), store.GetBackup(id));
+        Assert.Contains(id, store.GetBackupIds());
+
+        store.SetBackup(id, null);
+        Assert.Null(CreateStore().GetBackup(id));
+    }
+
+    [Fact]
     public void SansEtat_RetourneNull()
     {
         Assert.Null(CreateStore().Get(Guid.NewGuid()));

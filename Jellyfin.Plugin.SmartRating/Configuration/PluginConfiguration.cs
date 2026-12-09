@@ -7,11 +7,17 @@ namespace Jellyfin.Plugin.SmartRating.Configuration;
 /// </summary>
 public enum CombineStrategy
 {
-    /// <summary>Médiane des âges (résiste aux pays trop laxistes ou trop stricts).</summary>
+    /// <summary>Médiane des âges ; avec un nombre pair de pays, moyenne des deux valeurs centrales.</summary>
     Median = 0,
 
     /// <summary>Âge le plus élevé (le plus prudent).</summary>
-    Maximum = 1
+    Maximum = 1,
+
+    /// <summary>
+    /// Médiane haute : avec un nombre pair de pays, la plus haute des deux valeurs centrales.
+    /// Un pays laxiste (ex. « Tous publics ») ne peut plus faire baisser le résultat par la moyenne.
+    /// </summary>
+    UpperMedian = 2
 }
 
 /// <summary>
@@ -37,7 +43,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// Gets or sets the strategy used to combine the ages.
     /// </summary>
-    public CombineStrategy Strategy { get; set; } = CombineStrategy.Median;
+    public CombineStrategy Strategy { get; set; } = CombineStrategy.UpperMedian;
 
     /// <summary>
     /// Gets or sets the minimum number of countries that must have a rating before a result is written.
@@ -48,6 +54,13 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether a custom rating entered by hand in Jellyfin is kept as is.
     /// </summary>
     public bool RespectManualRatings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the computed age also replaces the official rating shown on the
+    /// item's page. The official rating field is then locked; the original value is restored when the plugin
+    /// stops managing the item.
+    /// </summary>
+    public bool ShowOnDetails { get; set; }
 
     /// <summary>
     /// Gets or sets the ids of the libraries to process. Empty means every library.

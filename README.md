@@ -30,7 +30,7 @@ France is a good example. The CNC is one of the most permissive boards in the wo
 
 | Title | 🇫🇷 France | 🇩🇪 Germany | 🇺🇸 USA | 🇬🇧 UK |
 |---|---|---|---|---|
-| *The Godfather Part II* (1974) | **All audiences** | 16 | R | 15 |
+| *The Godfather Part II* (1974) | **All audiences** | 12 | R | 15 |
 | *Iron Man* (2008) | **12** | 12 | PG-13 | 12A |
 
 With French metadata, a child profile limited to **12** can watch *The Godfather Part II*, a violent and
@@ -47,19 +47,24 @@ for your children.
    TMDB (default: 🇫🇷 FR, 🇩🇪 DE, 🇺🇸 US, 🇬🇧 GB).
 2. **Convert to ages:** each certification becomes a minimum age through **Jellyfin's own rating tables**
    (US `R` → 17, UK `15` → 15, FSK `16` → 16, FR `TP` → 0…), so results match what Jellyfin already uses.
-3. **Combine:** it takes the **median** age, or the **maximum** if you prefer the strictest choice.
+3. **Combine:** it takes the **upper median** age. With an odd number of countries, this is the middle
+   value. With an even number, it is the higher of the two middle values, so one lenient board cannot pull the
+   result down through an average. The plain median and the maximum are also available.
 4. **Round up:** it rounds the result up to the next level offered in user profiles
    (0, 6, 9, 10, 12, 13, 14, 16, 18). When in doubt, it picks the safer level.
 5. **Apply:** it writes the age into the item's **Custom rating** field. Jellyfin's parental filter checks
    that field before the official rating, and metadata refreshes never overwrite it. For a series, the
    rating also applies to all its seasons and episodes.
+6. **Show (optional):** it can also display the age on the item's page, in place of the official rating.
 
-| Title | FR | DE | US | GB | Median | **Smart Rating** |
-|---|---|---|---|---|---|---|
-| *The Godfather Part II* | 0 | 16 | 17 | 15 | 15.5 | **16** |
-| *Iron Man* | 12 | 12 | 13 | 12 | 12 | **12** |
+| Title | FR | DE | US | GB | Sorted ages | Upper median | **Smart Rating** |
+|---|---|---|---|---|---|---|---|
+| *The Godfather Part II* | 0 | 12 | 17 | 15 | 0 · 12 · **15** · 17 | 15 | **16** |
+| *Iron Man* | 12 | 12 | 13 | 12 | 12 · 12 · **12** · 13 | 12 | **12** |
+| *God Forgives... I Don't!* | 0 | 16 | – | – | 0 · **16** | 16 | **16** |
 
-A profile limited to 12 can now watch *Iron Man* but not *The Godfather Part II*.
+A profile limited to 12 can now watch *Iron Man* but not *The Godfather Part II*. With a plain median, the last
+film would get 8 (rounded to 9), the average of "all audiences" and "16".
 
 ## Installation
 
@@ -101,16 +106,22 @@ Updates then show up in the catalog like any official plugin.
 | TMDB API key | – | Required. |
 | Libraries | all | Movie, TV and mixed libraries to process. If none is ticked, every library is processed. When a library is unticked, the ratings the plugin wrote there are removed on the next run. |
 | Countries | `FR,DE,US,GB` | ISO 3166-1 codes, comma-separated (`UK` is accepted for `GB`). |
-| Method | Median | `Median` (balanced) or `Maximum` (strictest country wins). |
+| Method | Upper median | `Upper median` (recommended), `Median` (average of the two middle values) or `Maximum` (strictest country wins). |
 | Minimum rated countries | `2` | Below this, the item keeps its official rating. |
+| Show the computed age on the item's page | ❌ | Also replaces the official rating shown on the page (for example `FR-TP` becomes `16`) and locks that field so metadata refreshes keep it. The original value is restored when the option is turned off (on the next run) or by the *Remove computed ratings* task. |
 | Keep manual custom ratings | ✅ | A custom rating you typed yourself is never overwritten. |
+
+> **Why doesn't the item's page change?** By default, the plugin only writes the **Custom rating**, which drives
+> parental controls but is not shown on the page. The badge keeps showing the official rating. To check a title,
+> open **Edit metadata**, or log in with the child's account. To see the computed age on the page, turn on
+> *Show the computed age on the item's page*.
 
 ### Scheduled tasks
 
 | Task | Trigger | Purpose |
 |---|---|---|
 | **Recalculer les classifications parentales** (Recalculate parental ratings) | Daily at 3:00 | Recomputes every movie and series. |
-| **Supprimer les classifications calculées** (Remove computed ratings) | Manual | Removes every rating written by the plugin. Run it **before uninstalling**. |
+| **Supprimer les classifications calculées** (Remove computed ratings) | Manual | Removes every rating written by the plugin and restores the original official ratings. Run it **before uninstalling**. |
 
 ### Overriding a single title
 
@@ -122,14 +133,17 @@ values it wrote itself, so your override is kept.
 Every change is logged with its details:
 
 ```
-The Godfather Part II : DE=16, GB=15, US=17 -> 16 -> 16
+The Godfather Part II : DE=12, FR=0, GB=15, US=17 -> 15 -> 16
 ```
+
+Each line reads: the age for each country, then the combined value, then the level actually written.
 
 ## Limitations
 
 - Titles without a TMDB id are left untouched.
 - TMDB certifications are entered by the community and are sometimes missing or wrong. The median reduces
   the impact of a single bad value.
+- Titles rated in a single country (often French films that only have a CNC rating) keep their official rating.
 - Ratings say how old a viewer should be. They do not describe the content itself. Use them as a safety net,
   not as a replacement for parental judgement.
 

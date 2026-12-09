@@ -48,14 +48,30 @@
                     <div class="selectContainer">
                         <label class="selectLabel" for="Strategy">Méthode de calcul</label>
                         <select is="emby-select" id="Strategy" class="emby-select-withcolor emby-select">
-                            <option value="Median">Médiane (recommandé)</option>
+                            <option value="UpperMedian">Médiane haute (recommandé)</option>
+                            <option value="Median">Médiane (moyenne des deux valeurs centrales)</option>
                             <option value="Maximum">Maximum (le plus strict)</option>
                         </select>
+                        <div class="fieldDescription">
+                            Avec un nombre pair de pays, la médiane haute garde la plus haute des deux valeurs centrales :
+                            DE=16 et FR=Tous publics donnent 16, et non 8. La médiane simple en fait la moyenne.
+                        </div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="MinimumCountries">Nombre minimum de pays classifiés</label>
                         <input id="MinimumCountries" type="number" is="emby-input" min="1" max="10" />
                         <div class="fieldDescription">En dessous, l'élément n'est pas modifié (la classification officielle reste utilisée).</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowOnDetails" type="checkbox" is="emby-checkbox" />
+                            <span>Afficher l'âge calculé sur la fiche des films et séries</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Remplace aussi la classification officielle affichée (ex. « FR-TP » devient « 16 ») et verrouille ce champ
+                            pour que l'actualisation des métadonnées ne la remplace pas. La valeur d'origine est rétablie si l'option est
+                            désactivée (au prochain recalcul) ou avec la tâche « Supprimer les classifications calculées ».
+                        </div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
@@ -92,6 +108,7 @@
                         config.Strategy = page.querySelector('#Strategy').value;
                         config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
                         config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
+                        config.ShowOnDetails = page.querySelector('#ShowOnDetails').checked;
                         config.LibraryIds = Array.prototype.map.call(
                             page.querySelectorAll('#Libraries input:checked'),
                             function (c) { return c.getAttribute('data-id'); });
@@ -132,7 +149,10 @@
                         page.querySelector('#Enabled').checked = config.Enabled;
                         page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
                         page.querySelector('#Countries').value = config.Countries || 'FR,DE,US,GB';
-                        page.querySelector('#Strategy').value = config.Strategy === 1 || config.Strategy === 'Maximum' ? 'Maximum' : 'Median';
+                        // L'énumération peut arriver en texte ou en nombre selon la sérialisation.
+                        var strategies = { 0: 'Median', 1: 'Maximum', 2: 'UpperMedian' };
+                        page.querySelector('#Strategy').value = strategies[config.Strategy] || config.Strategy || 'UpperMedian';
+                        page.querySelector('#ShowOnDetails').checked = !!config.ShowOnDetails;
                         page.querySelector('#MinimumCountries').value = config.MinimumCountries;
                         page.querySelector('#RespectManualRatings').checked = config.RespectManualRatings;
                         Dashboard.hideLoadingMsg();

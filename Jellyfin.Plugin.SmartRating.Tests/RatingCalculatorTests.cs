@@ -80,6 +80,37 @@ public class RatingCalculatorTests
         Assert.Equal(13, r!.FinalAge);
     }
 
+    // Données réelles TMDB relevées dans les journaux d'un serveur.
+    [Theory]
+    [InlineData("Le Parrain 2", "12", "12", "R", "15", 16)]      // 12,12,15,17 -> 15 -> 16 (médiane simple : 14)
+    [InlineData("Iron Man", "12", "12", "PG-13", "12A", 12)]     // 12,12,12,13 -> 12
+    [InlineData("1917", "12", "12", "R", "15", 16)]              // 12,12,15,17 -> 15 -> 16
+    [InlineData("Harry Potter 1", "TP", "12", "PG", "PG", 10)]   // 0,8,10,12 -> 10
+    [InlineData("Borg McEnroe", "TP", "0", "R", "15", 16)]       // 0,0,15,17 -> 15 -> 16 (médiane simple : 9)
+    public void MedianeHaute_DonneesReelles(string titre, string fr, string de, string us, string gb, int attendu)
+    {
+        var r = Compute(new() { ["FR"] = fr, ["DE"] = de, ["US"] = us, ["GB"] = gb }, CombineStrategy.UpperMedian);
+        Assert.True(r is not null, titre);
+        Assert.Equal(attendu, r!.FinalAge);
+    }
+
+    [Fact]
+    public void MedianeHaute_DeuxPays_UnLaxisteNeFaitPlusBaisser()
+    {
+        // « Dieu pardonne, moi pas ! » : DE=16, FR=Tous publics
+        var certs = new Dictionary<string, string> { ["DE"] = "16", ["FR"] = "TP" };
+
+        Assert.Equal(9, Compute(certs, CombineStrategy.Median)!.FinalAge);
+        Assert.Equal(16, Compute(certs, CombineStrategy.UpperMedian)!.FinalAge);
+    }
+
+    [Fact]
+    public void MedianeHaute_NombreImpair_IdentiqueALaMediane()
+    {
+        var certs = new Dictionary<string, string> { ["DE"] = "16", ["GB"] = "15", ["US"] = "PG-13" };
+        Assert.Equal(Compute(certs, CombineStrategy.Median)!.FinalAge, Compute(certs, CombineStrategy.UpperMedian)!.FinalAge);
+    }
+
     [Fact]
     public void PasAssezDePays_RetourneNull()
     {

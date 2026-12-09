@@ -9,6 +9,13 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.SmartRating.Services;
 
 /// <summary>
+/// Classification officielle d'origine d'un élément, avant que le plugin ne la remplace.
+/// </summary>
+/// <param name="OfficialRating">Valeur d'origine (peut être null).</param>
+/// <param name="WasLocked">Le champ était-il déjà verrouillé avant le plugin.</param>
+public sealed record OfficialRatingBackup(string? OfficialRating, bool WasLocked);
+
+/// <summary>
 /// Mémorise la valeur que le plugin a écrite pour chaque élément.
 /// Permet de distinguer une classification posée par le plugin d'une saisie manuelle.
 /// </summary>
@@ -41,6 +48,92 @@ public sealed class RatingStateStore
             var dir = _paths.PluginConfigurationsPath;
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, "Jellyfin.Plugin.SmartRating.state.json");
+        }
+    }
+
+    private string BackupFilePath => Path.Combine(Path.GetDirectoryName(FilePath)!, "Jellyfin.Plugin.SmartRating.official.json");
+
+    private Dictionary<Guid, OfficialRatingBackup>? _backups;
+
+    /// <summary>Copie de la classification officielle d'origine, ou null si le plugin ne l'a pas remplacée.</summary>
+    /// <param name="itemId">Identifiant de l'élément.</param>
+    /// <returns>La copie.</returns>
+    public OfficialRatingBackup? GetBackup(Guid itemId)
+    {
+        lock (_lock)
+        {
+            return LoadBackups().TryGetValue(itemId, out var b) ? b : null;
+        }
+    }
+
+    /// <summary>Enregistre (ou supprime si null) la copie de la classification officielle d'origine.</summary>
+    /// <param name="itemId">Identifiant de l'élément.</param>
+    /// <param name="backup">Copie.</param>
+    public void SetBackup(Guid itemId, OfficialRatingBackup? backup)
+    {
+        lock (_lock)
+        {
+            var backups = LoadBackups();
+            if (backup is null)
+            {
+                if (!backups.Remove(itemId))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                backups[itemId] = backup;
+            }
+
+            WriteJson(BackupFilePath, backups);
+        }
+    }
+
+    /// <summary>Identifiants des éléments dont la classification officielle a été remplacée.</summary>
+    /// <returns>Copie de la liste.</returns>
+    public List<Guid> GetBackupIds()
+    {
+        lock (_lock)
+        {
+            return LoadBackups().Keys.ToList();
+        }
+    }
+
+    private Dictionary<Guid, OfficialRatingBackup> LoadBackups()
+    {
+        if (_backups is not null)
+        {
+            return _backups;
+        }
+
+        try
+        {
+            var path = BackupFilePath;
+            _backups = File.Exists(path)
+                ? JsonSerializer.Deserialize<Dictionary<Guid, OfficialRatingBackup>>(File.ReadAllText(path)) ?? new()
+                : new();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Impossible de lire les classifications officielles sauvegardées");
+            _backups = new();
+        }
+
+        return _backups;
+    }
+
+    private void WriteJson<T>(string path, T data)
+    {
+        try
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(data));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Impossible d'enregistrer {Path}", path);
         }
     }
 

@@ -68,6 +68,7 @@ public static class RatingCalculator
         double raw = strategy switch
         {
             CombineStrategy.Maximum => sorted[^1],
+            CombineStrategy.UpperMedian => sorted[sorted.Length / 2],
             _ => Median(sorted)
         };
 

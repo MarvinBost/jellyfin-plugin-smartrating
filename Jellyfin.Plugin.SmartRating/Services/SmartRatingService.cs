@@ -115,7 +115,7 @@ public sealed class SmartRatingService
                 try
                 {
                     _logger.LogInformation("{Name} : bibliothèque non sélectionnée, classification calculée retirée", item.Name);
-                    await ApplyAsync(item, null, cancellationToken).ConfigureAwait(false);
+                    await ApplyAsync(item, null, false, cancellationToken).ConfigureAwait(false);
                     _state.Set(item.Id, null);
                 }
                 finally
@@ -138,6 +138,13 @@ public sealed class SmartRatingService
             && !string.Equals(item.CustomRating, written, StringComparison.Ordinal))
         {
             _logger.LogDebug("{Name} : classification manuelle « {Rating} » conservée", item.Name, item.CustomRating);
+
+            // La fiche ne doit plus afficher l'âge calculé : on remet la classification officielle d'origine.
+            if (_state.GetBackup(item.Id) is not null)
+            {
+                await RestoreOfficialRatingAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+
             return ProcessOutcome.ManualKept;
         }
 
@@ -171,7 +178,8 @@ public sealed class SmartRatingService
             return ProcessOutcome.NoData;
         }
 
-        if (string.Equals(item.CustomRating, result.RatingString, StringComparison.Ordinal))
+        if (string.Equals(item.CustomRating, result.RatingString, StringComparison.Ordinal)
+            && !NeedsOfficialSync(item, result.RatingString, config.ShowOnDetails))
         {
             _state.Set(item.Id, result.RatingString);
             return ProcessOutcome.Unchanged;
@@ -181,7 +189,7 @@ public sealed class SmartRatingService
         try
         {
             _logger.LogInformation("{Name} : {Detail}", item.Name, result.Describe());
-            await ApplyAsync(item, result.RatingString, cancellationToken).ConfigureAwait(false);
+            await ApplyAsync(item, result.RatingString, config.ShowOnDetails, cancellationToken).ConfigureAwait(false);
             _state.Set(item.Id, result.RatingString);
         }
         finally
@@ -209,7 +217,7 @@ public sealed class SmartRatingService
             var item = _libraryManager.GetItemById(id);
             if (item is not null && string.Equals(item.CustomRating, value, StringComparison.Ordinal))
             {
-                await ApplyAsync(item, null, cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(item, null, false, cancellationToken).ConfigureAwait(false);
                 removed++;
             }
 
@@ -217,7 +225,81 @@ public sealed class SmartRatingService
             progress.Report(100.0 * ++done / Math.Max(1, all.Count));
         }
 
+        // Classifications officielles encore remplacées (ex. éléments passés en saisie manuelle).
+        foreach (var id in _state.GetBackupIds())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var item = _libraryManager.GetItemById(id);
+            if (item is null)
+            {
+                _state.SetBackup(id, null);
+                continue;
+            }
+
+            await RestoreOfficialRatingAsync(item, cancellationToken).ConfigureAwait(false);
+        }
+
         return removed;
+    }
+
+    private bool NeedsOfficialSync(BaseItem item, string rating, bool showOnDetails)
+    {
+        if (showOnDetails)
+        {
+            return !string.Equals(item.OfficialRating, rating, StringComparison.Ordinal)
+                || !(item.LockedFields ?? []).Contains(MetadataField.OfficialRating);
+        }
+
+        return _state.GetBackup(item.Id) is not null;
+    }
+
+    /// <summary>
+    /// Affiche l'âge calculé dans la classification officielle (champ verrouillé), ou rétablit la valeur d'origine.
+    /// </summary>
+    private void SyncOfficialRating(BaseItem item, string? rating, bool showOnDetails)
+    {
+        var backup = _state.GetBackup(item.Id);
+        var locked = item.LockedFields ?? [];
+
+        if (rating is not null && showOnDetails)
+        {
+            if (backup is null)
+            {
+                _state.SetBackup(item.Id, new OfficialRatingBackup(item.OfficialRating, locked.Contains(MetadataField.OfficialRating)));
+            }
+
+            item.OfficialRating = rating;
+            if (!locked.Contains(MetadataField.OfficialRating))
+            {
+                item.LockedFields = [.. locked, MetadataField.OfficialRating];
+            }
+        }
+        else if (backup is not null)
+        {
+            item.OfficialRating = backup.OfficialRating;
+            if (!backup.WasLocked)
+            {
+                item.LockedFields = locked.Where(f => f != MetadataField.OfficialRating).ToArray();
+            }
+
+            _state.SetBackup(item.Id, null);
+        }
+    }
+
+    private async Task RestoreOfficialRatingAsync(BaseItem item, CancellationToken cancellationToken)
+    {
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            SyncOfficialRating(item, null, false);
+            item.OnMetadataChanged();
+            await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("{Name} : classification officielle d'origine rétablie ({Rating})", item.Name, item.OfficialRating ?? "aucune");
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     private bool IsInSelectedLibraries(BaseItem item, PluginConfiguration config)
@@ -261,9 +343,10 @@ public sealed class SmartRatingService
         return levels.Length > 0 ? levels : [0, 6, 9, 10, 12, 13, 14, 16, 18];
     }
 
-    private async Task ApplyAsync(BaseItem item, string? rating, CancellationToken cancellationToken)
+    private async Task ApplyAsync(BaseItem item, string? rating, bool showOnDetails, CancellationToken cancellationToken)
     {
         item.CustomRating = rating;
+        SyncOfficialRating(item, rating, showOnDetails);
 
         // Recalcule InheritedParentalRatingValue, la valeur réellement filtrée en base.
         item.OnMetadataChanged();
