@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MarvinBost/jellyfin-plugin-smartrating/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "### Added\n- Library selection: process every library or only the ones you choose. Ratings written in a library you untick are removed on the next run.\n- Plugin image, description and release notes in Jellyfin's plugin catalog.\n\n",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/MarvinBost/jellyfin-plugin-smartrating/releases/download/v1.1.0/smart-rating_1.1.0.zip",
+        "checksum": "da3fd9ec2c01ffc9f0d4729540c4fce4",
+        "timestamp": "2026-12-09T13:48:40Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "### Added\n- Parental rating computed from the TMDB certifications of several countries (FR, DE, US, GB by default).\n- Median or maximum strategy, rounded up to the next level offered in Jellyfin user profiles.\n- Rating written to the item's custom rating, which takes precedence over the official rating and survives metadata refreshes.\n- Series ratings apply to all their seasons and episodes.\n- Automatic processing of new and refreshed items, plus a nightly scheduled task.\n- Custom ratings typed by hand are never overwritten.\n- \"Remove computed ratings\" task to restore the official ratings before uninstalling.\n",
         "targetAbi": "12.2.0.0",
