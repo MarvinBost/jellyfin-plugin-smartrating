@@ -48,4 +48,11 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether a custom rating entered by hand in Jellyfin is kept as is.
     /// </summary>
     public bool RespectManualRatings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the ids of the libraries to process. Empty means every library.
+    /// </summary>
+#pragma warning disable CA1819 // Les tableaux sont requis pour la sérialisation XML de la configuration.
+    public string[] LibraryIds { get; set; } = [];
+#pragma warning restore CA1819
 }

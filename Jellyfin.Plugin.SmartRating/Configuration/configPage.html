@@ -32,6 +32,14 @@
                             <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org/settings/api</a>.
                         </div>
                     </div>
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Bibliothèques</h3>
+                        <div id="Libraries" class="checkboxList paperList" style="padding:.5em 1em;"></div>
+                        <div class="fieldDescription">
+                            Aucune case cochée = toutes les bibliothèques. Si une bibliothèque est décochée,
+                            les classifications calculées de ses éléments sont retirées au prochain recalcul.
+                        </div>
+                    </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="Countries">Pays utilisés</label>
                         <input id="Countries" type="text" is="emby-input" />
@@ -84,15 +92,43 @@
                         config.Strategy = page.querySelector('#Strategy').value;
                         config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
                         config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
+                        config.LibraryIds = Array.prototype.map.call(
+                            page.querySelectorAll('#Libraries input:checked'),
+                            function (c) { return c.getAttribute('data-id'); });
                         return ApiClient.updatePluginConfiguration(pluginId, config);
                     }).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);
                     });
                 }
 
+                function escapeHtml(s) {
+                    return String(s).replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                }
+
+                function normalizeId(id) {
+                    return String(id || '').replace(/-/g, '').toLowerCase();
+                }
+
+                function renderLibraries(folders, selectedIds) {
+                    var selected = (selectedIds || []).map(normalizeId);
+                    // Films, séries et bibliothèques mixtes (sans type) uniquement.
+                    var html = folders.filter(function (f) {
+                        return !f.CollectionType || f.CollectionType === 'movies' || f.CollectionType === 'tvshows' || f.CollectionType === 'mixed';
+                    }).map(function (f) {
+                        var checked = selected.indexOf(normalizeId(f.ItemId)) !== -1 ? ' checked' : '';
+                        return '<label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-id="'
+                            + escapeHtml(f.ItemId) + '"' + checked + ' /><span>' + escapeHtml(f.Name) + '</span></label>';
+                    }).join('');
+                    page.querySelector('#Libraries').innerHTML = html || '<div>Aucune bibliothèque de films ou de séries.</div>';
+                }
+
                 page.addEventListener('pageshow', function () {
                     Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getVirtualFolders()]).then(function (results) {
+                        var config = results[0];
+                        renderLibraries(results[1], config.LibraryIds);
                         page.querySelector('#Enabled').checked = config.Enabled;
                         page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
                         page.querySelector('#Countries').value = config.Countries || 'FR,DE,US,GB';

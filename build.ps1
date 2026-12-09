@@ -1,7 +1,7 @@
 ﻿# Compile le plugin et prépare le dossier à copier dans le répertoire "plugins" du serveur Jellyfin.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$version = '1.0.0.0'
+$version = '1.1.0.0'
 $out = Join-Path $root "dist\SmartRating_$version"
 
 dotnet test (Join-Path $root 'Jellyfin.Plugin.SmartRating.Tests')
@@ -16,7 +16,7 @@ Copy-Item (Join-Path $root 'dist\publish\Jellyfin.Plugin.SmartRating.dll') $out
 
 $meta = [ordered]@{
     category    = 'Metadata'
-    changelog   = 'Version initiale.'
+    changelog   = 'Library selection, catalog image and release notes.'
     description = 'Classification parentale calculée à partir de plusieurs pays (médiane FR/DE/US/GB).'
     guid        = '8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34'
     name        = 'Smart Rating'

@@ -38,7 +38,13 @@ public enum ProcessOutcome
     Unchanged,
 
     /// <summary>Classification mise à jour.</summary>
-    Updated
+    Updated,
+
+    /// <summary>Bibliothèque non sélectionnée : élément ignoré.</summary>
+    Excluded,
+
+    /// <summary>Bibliothèque non sélectionnée : la classification écrite précédemment a été retirée.</summary>
+    Removed
 }
 
 /// <summary>
@@ -98,12 +104,35 @@ public sealed class SmartRatingService
         }
 
         var config = Config;
+        var written = _state.Get(item.Id);
+
+        if (!IsInSelectedLibraries(item, config))
+        {
+            // Bibliothèque désélectionnée : on rend l'élément dans son état d'origine.
+            if (written is not null && string.Equals(item.CustomRating, written, StringComparison.Ordinal))
+            {
+                await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    _logger.LogInformation("{Name} : bibliothèque non sélectionnée, classification calculée retirée", item.Name);
+                    await ApplyAsync(item, null, cancellationToken).ConfigureAwait(false);
+                    _state.Set(item.Id, null);
+                }
+                finally
+                {
+                    _writeLock.Release();
+                }
+
+                return ProcessOutcome.Removed;
+            }
+
+            return ProcessOutcome.Excluded;
+        }
+
         if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             return ProcessOutcome.NotConfigured;
         }
-
-        var written = _state.Get(item.Id);
         if (config.RespectManualRatings
             && !string.IsNullOrEmpty(item.CustomRating)
             && !string.Equals(item.CustomRating, written, StringComparison.Ordinal))
@@ -189,6 +218,21 @@ public sealed class SmartRatingService
         }
 
         return removed;
+    }
+
+    private bool IsInSelectedLibraries(BaseItem item, PluginConfiguration config)
+    {
+        var selected = (config.LibraryIds ?? [])
+            .Select(id => Guid.TryParse(id, out var g) ? g : Guid.Empty)
+            .Where(g => g != Guid.Empty)
+            .ToHashSet();
+
+        if (selected.Count == 0)
+        {
+            return true; // aucune sélection = toutes les bibliothèques
+        }
+
+        return _libraryManager.GetCollectionFolders(item).Any(f => selected.Contains(f.Id));
     }
 
     private static HashSet<string> ParseCountries(string value) =>

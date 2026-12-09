@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/thumb.png" alt="Smart Rating" width="640">
+</p>
+
 <h1 align="center">Smart Rating for Jellyfin</h1>
 
 <p align="center">
@@ -95,6 +99,7 @@ Updates then show up in the catalog like any official plugin.
 |---|---|---|
 | Process new items automatically | ✅ | Recompute the rating after each metadata refresh of a movie or series. |
 | TMDB API key | – | Required. |
+| Libraries | all | Movie, TV and mixed libraries to process. If none is ticked, every library is processed. When a library is unticked, the ratings the plugin wrote there are removed on the next run. |
 | Countries | `FR,DE,US,GB` | ISO 3166-1 codes, comma-separated (`UK` is accepted for `GB`). |
 | Method | Median | `Median` (balanced) or `Maximum` (strictest country wins). |
 | Minimum rated countries | `2` | Below this, the item keeps its official rating. |
@@ -145,15 +150,23 @@ dotnet publish Jellyfin.Plugin.SmartRating -c Release -o dist
 
 ### Releasing
 
-Pushing a tag such as `v1.1.0` triggers the [release workflow](.github/workflows/release.yml), which:
+1. Add a `## [1.1.0] - YYYY-MM-DD` section to [`CHANGELOG.md`](CHANGELOG.md), commit and push.
+2. Tag and push:
+   ```bash
+   git tag v1.1.0 && git push origin v1.1.0
+   ```
 
-1. runs the tests and builds the plugin;
-2. publishes `smart-rating_1.1.0.zip` as a GitHub release;
-3. adds the new version, with its checksum, to [`manifest.json`](manifest.json) on `main`, so Jellyfin servers see the update.
+The [release workflow](.github/workflows/release.yml) then:
 
-```bash
-git tag v1.1.0 && git push origin v1.1.0
-```
+1. extracts the `1.1.0` section of the changelog (the release fails if it is missing);
+2. runs the tests and builds the plugin;
+3. publishes `smart-rating_1.1.0.zip` as a GitHub release, using that section as release notes;
+4. adds the version, its checksum and its notes to [`manifest.json`](manifest.json) on `main`. Jellyfin servers
+   then offer the update and show the notes in the plugin catalog.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
