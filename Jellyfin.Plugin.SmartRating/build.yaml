@@ -10,7 +10,7 @@ description: >
   calcule la médiane des âges et l'écrit dans la classification personnalisée,
   utilisée par le contrôle parental de Jellyfin.
 category: "Metadata"
-owner: "local"
+owner: "MarvinBost"
 artifacts:
 - "Jellyfin.Plugin.SmartRating.dll"
 changelog: >

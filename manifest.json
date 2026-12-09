@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34",
+    "name": "Smart Rating",
+    "description": "Computes a consistent parental rating for movies and series from several countries' certifications (median of FR, DE, US and GB by default) and writes it to the custom rating used by Jellyfin's parental controls.",
+    "overview": "Consistent parental ratings from several countries",
+    "owner": "MarvinBost",
+    "category": "Metadata",
+    "versions": []
+  }
+]

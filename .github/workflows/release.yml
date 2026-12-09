@@ -1,0 +1,73 @@
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compute version
+        id: v
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          echo "semver=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$TAG.0" >> "$GITHUB_OUTPUT"
+          echo "abi=$(grep -oP 'targetAbi:\s*"\K[^"]+' Jellyfin.Plugin.SmartRating/build.yaml)" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: dotnet test Jellyfin.Plugin.SmartRating.Tests -c Release
+
+      - name: Build
+        run: >
+          dotnet publish Jellyfin.Plugin.SmartRating -c Release -o publish
+          -p:Version=${{ steps.v.outputs.version }}
+          -p:AssemblyVersion=${{ steps.v.outputs.version }}
+          -p:FileVersion=${{ steps.v.outputs.version }}
+
+      - name: Package
+        id: pkg
+        run: |
+          ZIP="smart-rating_${{ steps.v.outputs.semver }}.zip"
+          (cd publish && zip -j "../$ZIP" Jellyfin.Plugin.SmartRating.dll)
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "md5=$(md5sum "$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ steps.v.outputs.tag }}" "${{ steps.pkg.outputs.zip }}" --title "${{ steps.v.outputs.tag }}" --generate-notes
+
+      - name: Update manifest.json
+        run: |
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${{ steps.v.outputs.tag }}/${{ steps.pkg.outputs.zip }}"
+          jq --arg version "${{ steps.v.outputs.version }}" \
+             --arg abi "${{ steps.v.outputs.abi }}" \
+             --arg url "$URL" \
+             --arg md5 "${{ steps.pkg.outputs.md5 }}" \
+             --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+             --arg owner "${GITHUB_REPOSITORY_OWNER}" \
+             --arg changelog "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${{ steps.v.outputs.tag }}" \
+             '.[0].owner = $owner
+              | .[0].versions = ([{version: $version, changelog: $changelog, targetAbi: $abi, sourceUrl: $url, checksum: $md5, timestamp: $ts}]
+                 + [.[0].versions[] | select(.version != $version)])' \
+             manifest.json > manifest.tmp && mv manifest.tmp manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Release ${{ steps.v.outputs.tag }}: update manifest.json"
+          git push origin main
