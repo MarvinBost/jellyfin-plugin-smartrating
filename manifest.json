@@ -6,6 +6,15 @@
     "overview": "Consistent parental ratings from several countries",
     "owner": "MarvinBost",
     "category": "Metadata",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "https://github.com/MarvinBost/jellyfin-plugin-smartrating/releases/tag/v1.0.0",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/MarvinBost/jellyfin-plugin-smartrating/releases/download/v1.0.0/smart-rating_1.0.0.zip",
+        "checksum": "17fa4e24eb628148cca6b0609425bf91",
+        "timestamp": "2026-12-09T13:36:00Z"
+      }
+    ]
   }
 ]
