@@ -22,13 +22,19 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         : base(applicationPaths, xmlSerializer)
     {
         Instance = this;
+
+        // Configuration d'une version précédente : remplace les anciennes valeurs par défaut.
+        if (Configuration.Upgrade())
+        {
+            SaveConfiguration();
+        }
     }
 
     /// <inheritdoc />
     public override string Name => "Smart Rating";
 
     /// <inheritdoc />
-    public override string Description => "Classification parentale calculée à partir de plusieurs pays (médiane FR/DE/US/GB).";
+    public override string Description => "Classification parentale calculée à partir de plusieurs pays (médiane de 10 pays et mots-clés TMDB).";
 
     /// <inheritdoc />
     public override Guid Id => Guid.Parse("8f3b6c2e-4d1a-4e7b-9c5f-2a6d8e1b7c34");

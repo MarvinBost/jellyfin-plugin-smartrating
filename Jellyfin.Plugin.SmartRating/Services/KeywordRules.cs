@@ -18,8 +18,19 @@ public sealed record KeywordMatch(string Keyword, int Age);
 /// </summary>
 public sealed class KeywordRules
 {
-    /// <summary>Règles proposées par défaut : uniquement des thèmes clairement adultes.</summary>
+    /// <summary>
+    /// Règles proposées par défaut : uniquement des thèmes clairement adultes.
+    /// Calibrées sur une bibliothèque réelle : « torture » et « suicide » portent aussi des films familiaux
+    /// (L'Aile ou la Cuisse, Le Grand Bleu...), d'où un âge plus bas.
+    /// </summary>
     public const string Default =
+        "18: pornography, erotic movie, softcore\n"
+        + "16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller\n"
+        + "14: sex, drug use, cocaine, torture\n"
+        + "12: suicide";
+
+    /// <summary>Règles par défaut de la version 1.3.0, remplacées automatiquement si elles n'ont pas été modifiées.</summary>
+    public const string DefaultV13 =
         "18: pornography, erotic movie, softcore\n"
         + "16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, incest, torture, gore, drug addiction, heroin, suicide\n"
         + "14: sex, drug use, cocaine";

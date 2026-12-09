@@ -28,13 +28,13 @@ national rating boards disagree a lot.
 
 France is a good example. The CNC is one of the most permissive boards in the world:
 
-| Title | 🇫🇷 France | 🇩🇪 Germany | 🇺🇸 USA | 🇬🇧 UK |
-|---|---|---|---|---|
-| *The Godfather Part II* (1974) | **All audiences** | 12 | R | 15 |
-| *Iron Man* (2008) | **12** | 12 | PG-13 | 12A |
+| Title                          | 🇫🇷 France         | 🇩🇪 Germany | 🇺🇸 USA | 🇬🇧 UK |
+| ------------------------------ | ----------------- | ---------- | ------ | ----- |
+| _The Godfather Part II_ (1974) | **All audiences** | 12         | R      | 15    |
+| _Iron Man_ (2008)              | **12**            | 12         | PG-13  | 12A   |
 
-With French metadata, a child profile limited to **12** can watch *The Godfather Part II*, a violent and
-dark film that most parental guides recommend from 16, but **cannot** watch *Iron Man*. Parental control
+With French metadata, a child profile limited to **10** can watch _The Godfather Part II_, a violent and
+dark film that most parental guides recommend from 16, but **cannot** watch _Iron Man_. Parental control
 should not work that way.
 
 **Smart Rating fixes these inconsistencies.** Instead of trusting a single board, it looks at what several
@@ -44,12 +44,16 @@ for your children.
 ## How it works
 
 1. **Fetch:** for every movie and series, the plugin reads the certifications of several countries from
-   TMDB (default: 🇫🇷 FR, 🇩🇪 DE, 🇺🇸 US, 🇬🇧 GB).
+   TMDB. By default, ten countries: 🇫🇷 FR, 🇩🇪 DE, 🇺🇸 US, 🇬🇧 GB, 🇳🇱 NL, 🇮🇪 IE, 🇦🇺 AU, 🇧🇷 BR, 🇪🇸 ES, 🇨🇦 CA.
+   When they give too few ratings (often the case for French comedies), every country known to TMDB is used.
 2. **Convert to ages:** each certification becomes a minimum age through **Jellyfin's own rating tables**
    (US `R` → 17, UK `15` → 15, FSK `16` → 16, FR `TP` → 0…), so results match what Jellyfin already uses.
+   A few wrong entries of these tables are corrected first: Jellyfin rates the Australian `PG` as 15, the Irish
+   `PG` as 12 and the Spanish `7` as 11, where the plugin uses 8, 8 and 7.
 3. **Combine:** it takes the **upper median** age. With an odd number of countries, this is the middle
    value. With an even number, it is the higher of the two middle values, so one lenient board cannot pull the
-   result down through an average. The plain median and the maximum are also available.
+   result down through an average. The plain median, a strict mode (75th percentile) and the maximum are
+   also available.
 4. **Round up:** it rounds the result up to the next level offered in user profiles
    (0, 6, 9, 10, 12, 13, 14, 16, 18). When in doubt, it picks the safer level.
 5. **Apply:** it writes the age into the item's **Custom rating** field. Jellyfin's parental filter checks
@@ -59,13 +63,15 @@ for your children.
    boards often underrate, such as sex comedies or sexual violence. See [Keyword rules](#keyword-rules).
 7. **Show (optional):** it can also display the age on the item's page, in place of the official rating.
 
-| Title | FR | DE | US | GB | Sorted ages | Upper median | **Smart Rating** |
-|---|---|---|---|---|---|---|---|
-| *The Godfather Part II* | 0 | 12 | 17 | 15 | 0 · 12 · **15** · 17 | 15 | **16** |
-| *Iron Man* | 12 | 12 | 13 | 12 | 12 · 12 · **12** · 13 | 12 | **12** |
-| *God Forgives... I Don't!* | 0 | 16 | – | – | 0 · **16** | 16 | **16** |
+Example with four countries, for readability:
 
-A profile limited to 12 can now watch *Iron Man* but not *The Godfather Part II*. With a plain median, the last
+| Title                      | FR  | DE  | US  | GB  | Sorted ages           | Upper median | **Smart Rating** |
+| -------------------------- | --- | --- | --- | --- | --------------------- | ------------ | ---------------- |
+| _The Godfather Part II_    | 0   | 12  | 17  | 15  | 0 · 12 · **15** · 17  | 15           | **16**           |
+| _Iron Man_                 | 12  | 12  | 13  | 12  | 12 · 12 · **12** · 13 | 12           | **12**           |
+| _God Forgives... I Don't!_ | 0   | 16  | –   | –   | 0 · **16**            | 16           | **16**           |
+
+A profile limited to 12 can now watch _Iron Man_ but not _The Godfather Part II_. With a plain median, the last
 film would get 8 (rounded to 9), the average of "all audiences" and "16".
 
 ## Installation
@@ -78,7 +84,7 @@ film would get 8 (rounded to 9), the average of "all audiences" and "16".
      ```
      https://raw.githubusercontent.com/MarvinBost/jellyfin-plugin-smartrating/main/manifest.json
      ```
-2. Open the **Catalog**, find **Smart Rating** under *Metadata* and click **Install**.
+2. Open the **Catalog**, find **Smart Rating** under _Metadata_ and click **Install**.
 3. **Restart Jellyfin.**
 
 Updates then show up in the catalog like any official plugin.
@@ -102,35 +108,42 @@ Updates then show up in the catalog like any official plugin.
    - set **Maximum allowed parental rating** (for example `12`);
    - tick **Block items with no rating information** for Movies and Shows, so that titles the plugin could not rate stay hidden.
 
-| Setting | Default | Description |
-|---|---|---|
-| Process new items automatically | ✅ | Recompute the rating after each metadata refresh of a movie or series. |
-| TMDB API key | – | Required. |
-| Libraries | all | Movie, TV and mixed libraries to process. If none is ticked, every library is processed. When a library is unticked, the ratings the plugin wrote there are removed on the next run. |
-| Countries | `FR,DE,US,GB` | ISO 3166-1 codes, comma-separated (`UK` is accepted for `GB`). |
-| Method | Upper median | `Upper median` (recommended), `Median` (average of the two middle values) or `Maximum` (strictest country wins). |
-| Minimum rated countries | `2` | Below this, the item keeps its official rating. |
-| Keyword rules – mode | Simulation | `Simulation`, `Appliquer` (apply) or `Désactivé` (disabled). See [Keyword rules](#keyword-rules). |
-| Keyword rules – rules | see below | One line per age: `16: teen sex comedy, nudity`. |
-| Show the computed age on the item's page | ❌ | Also replaces the official rating shown on the page (for example `FR-TP` becomes `16`) and locks that field so metadata refreshes keep it. The original value is restored when the option is turned off (on the next run) or by the *Remove computed ratings* task. |
-| Keep manual custom ratings | ✅ | A custom rating you typed yourself is never overwritten. |
+| Setting                                  | Default       | Description                                                                                                                                                                                                                                                         |
+| ---------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Process new items automatically          | ✅            | Recompute the rating after each metadata refresh of a movie or series.                                                                                                                                                                                              |
+| TMDB API key                             | –             | Required.                                                                                                                                                                                                                                                           |
+| Libraries                                | all           | Movie, TV and mixed libraries to process. If none is ticked, every library is processed. When a library is unticked, the ratings the plugin wrote there are removed on the next run.                                                                                |
+| Countries                                | 10 countries  | ISO 3166-1 codes, comma-separated (`UK` is accepted for `GB`). Default: `FR,DE,US,GB,NL,IE,AU,BR,ES,CA`. The more countries, the less one lenient or strict board weighs.                                                                                          |
+| Method                                   | Upper median  | `Upper median` (recommended), `Median` (average of the two middle values), `Strict` (75th percentile: the age at least a quarter of the countries require) or `Maximum` (strictest country wins).                                                                  |
+| Minimum rated countries                  | `2`           | Below this, the item keeps its official rating.                                                                                                                                                                                                                     |
+| Use every country for little-known films | ✅            | When the selected countries give fewer ratings than the minimum, every certification known to TMDB is used.                                                                                                                                                        |
+| Keyword rules – mode                     | Simulation    | `Simulation`, `Appliquer` (apply) or `Désactivé` (disabled). See [Keyword rules](#keyword-rules).                                                                                                                                                                   |
+| Keyword rules – rules                    | see below     | One line per age: `16: teen sex comedy, nudity`.                                                                                                                                                                                                                    |
+| Show the computed age on the item's page | ❌            | Also replaces the official rating shown on the page (for example `FR-TP` becomes `16`) and locks that field so metadata refreshes keep it. The original value is restored when the option is turned off (on the next run) or by the _Remove computed ratings_ task. |
+| Keep manual custom ratings               | ✅            | A custom rating you typed yourself is never overwritten.                                                                                                                                                                                                            |
+| Simulation mode                          | ❌            | Computes and logs the ages (`[simulation] Title : 12 -> 16 (…)`) without changing anything. Use it to check a new setting before applying it.                                                                                                                     |
 
 > **Why doesn't the item's page change?** By default, the plugin only writes the **Custom rating**, which drives
 > parental controls but is not shown on the page. The badge keeps showing the official rating. To check a title,
 > open **Edit metadata**, or log in with the child's account. To see the computed age on the page, turn on
-> *Show the computed age on the item's page*.
+> _Show the computed age on the item's page_.
 
 ### Keyword rules
 
-National boards focus on violence and language and are often lenient with sexual content. *American Pie*,
+National boards focus on violence and language and are often lenient with sexual content. _American Pie_,
 for example, is rated 12 in France and Germany. Keyword rules use the tags Jellyfin already imports from TMDB
-(the *Tags* line on the item's page) to raise the age of such titles.
+(the _Tags_ line on the item's page) to raise the age of such titles.
 
 ```
 18: pornography, erotic movie, softcore
-16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, incest, torture, gore, drug addiction, heroin, suicide
-14: sex, drug use, cocaine
+16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller
+14: sex, drug use, cocaine, torture
+12: suicide
 ```
+
+These defaults were checked against a real library of 1,150 titles: with ten countries, the adult tags above
+(rape, gore, drugs, strip club…) are never found on a title rated 10 or under. `torture` and `suicide` are
+lower because family films carry them too (_L'Aile ou la Cuisse_, _Le Grand Bleu_).
 
 - One line per age, keywords separated by commas. Lines starting with `#` are ignored.
 - Rules **only raise** the age: final age = max(country age, highest matching rule), rounded up to the next profile level.
@@ -138,23 +151,23 @@ for example, is rated 12 in France and Germany. Keyword rules use the tags Jelly
 - They also apply to titles rated in a single country, on top of their official rating.
 - Avoid generic tags such as `violence`, `murder` or `death`: many all-audience films (Harry Potter, Marvel…) have them.
 
-| Mode | Behaviour |
-|---|---|
+| Mode                     | Behaviour                                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | **Simulation** (default) | Nothing is changed. Each title that would be raised is logged as `[simulation] le mot-clé « … » ferait passer l'âge de 12 à 16`. |
-| **Appliquer** (Apply) | The rules raise the age. The log line ends with `; mot-clé « teen sex comedy » -> 16`. |
-| **Désactivé** (Disabled) | Rules are ignored. |
+| **Appliquer** (Apply)    | The rules raise the age. The log line ends with `; mot-clé « teen sex comedy » -> 16`.                                           |
+| **Désactivé** (Disabled) | Rules are ignored.                                                                                                               |
 
-Start with the simulation, run a recalculation, read the `[simulation]` lines, adjust the rules, then switch to *Appliquer*.
+Start with the simulation, run a recalculation, read the `[simulation]` lines, adjust the rules, then switch to _Appliquer_.
 
 > TMDB keywords are entered by the community. Some films have many, others almost none, so rules will not catch
 > everything. Manual overrides remain the way to handle a specific title.
 
 ### Scheduled tasks
 
-| Task | Trigger | Purpose |
-|---|---|---|
-| **Recalculer les classifications parentales** (Recalculate parental ratings) | Daily at 3:00 | Recomputes every movie and series. |
-| **Supprimer les classifications calculées** (Remove computed ratings) | Manual | Removes every rating written by the plugin and restores the original official ratings. Run it **before uninstalling**. |
+| Task                                                                         | Trigger       | Purpose                                                                                                                |
+| ---------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Recalculer les classifications parentales** (Recalculate parental ratings) | Daily at 3:00 | Recomputes every movie and series.                                                                                     |
+| **Supprimer les classifications calculées** (Remove computed ratings)        | Manual        | Removes every rating written by the plugin and restores the original official ratings. Run it **before uninstalling**. |
 
 ### Overriding a single title
 
@@ -166,17 +179,19 @@ values it wrote itself, so your override is kept.
 Every change is logged with its details:
 
 ```
-The Godfather Part II : DE=12, FR=0, GB=15, US=17 -> 15 -> 16
+The Godfather Part II : 12 -> 16 (AU=15, BR=14, DE=12, ES=18, FR=12, GB=15, IE=18, NL=16, US=17 -> 15 -> 16)
 ```
 
-Each line reads: the age for each country, then the combined value, then the level actually written.
+Each line reads: the previous age, the new age, then the details: the age for each country, the combined value
+and the level actually written. `tous pays :` before the details means the fallback to every country was used.
 
 ## Limitations
 
 - Titles without a TMDB id are left untouched.
 - TMDB certifications are entered by the community and are sometimes missing or wrong. The median reduces
   the impact of a single bad value.
-- Titles rated in a single country (often French films that only have a CNC rating) keep their official rating.
+- Titles rated in a single country, even after the fallback to every country (often French films that only have
+  a CNC rating), keep their official rating.
 - Ratings say how old a viewer should be. They do not describe the content itself. Use them as a safety net,
   not as a replacement for parental judgement.
 
@@ -224,4 +239,4 @@ translations of the configuration page.
 
 [GPL-3.0](LICENSE). Jellyfin itself is GPL-3.0, so plugins that link against it must use a compatible license.
 
-*This product uses the TMDB API but is not endorsed or certified by TMDB.*
+_This product uses the TMDB API but is not endorsed or certified by TMDB._

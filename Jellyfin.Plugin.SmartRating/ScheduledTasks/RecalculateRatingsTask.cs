@@ -87,7 +87,8 @@ public sealed class RecalculateRatingsTask : IScheduledTask
         }
 
         _logger.LogInformation(
-            "Smart Rating terminé : {Summary}",
+            "Smart Rating terminé{Mode} : {Summary}",
+            Plugin.Instance?.Configuration.DryRun == true ? " (simulation, rien n'a été modifié)" : string.Empty,
             string.Join(", ", counts.Select(kv => $"{kv.Key}={kv.Value}")));
     }
 

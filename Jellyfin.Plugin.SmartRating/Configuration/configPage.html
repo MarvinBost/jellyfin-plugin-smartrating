@@ -43,24 +43,36 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="Countries">Pays utilisés</label>
                         <input id="Countries" type="text" is="emby-input" />
-                        <div class="fieldDescription">Codes pays séparés par des virgules (UK est accepté pour GB). Exemple : FR,DE,US,GB</div>
+                        <div class="fieldDescription">Codes pays séparés par des virgules (UK est accepté pour GB).
+                            Par défaut : FR,DE,US,GB,NL,IE,AU,BR,ES,CA. Avec plus de pays, un pays très laxiste ou très sévère pèse moins.</div>
                     </div>
                     <div class="selectContainer">
                         <label class="selectLabel" for="Strategy">Méthode de calcul</label>
                         <select is="emby-select" id="Strategy" class="emby-select-withcolor emby-select">
                             <option value="UpperMedian">Médiane haute (recommandé)</option>
                             <option value="Median">Médiane (moyenne des deux valeurs centrales)</option>
-                            <option value="Maximum">Maximum (le plus strict)</option>
+                            <option value="Strict">Stricte : 75e percentile</option>
+                            <option value="Maximum">Maximum (le pays le plus sévère)</option>
                         </select>
                         <div class="fieldDescription">
                             Avec un nombre pair de pays, la médiane haute garde la plus haute des deux valeurs centrales :
                             DE=16 et FR=Tous publics donnent 16, et non 8. La médiane simple en fait la moyenne.
+                            La méthode stricte retient l'âge qu'au moins un quart des pays jugent nécessaire.
                         </div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="MinimumCountries">Nombre minimum de pays classifiés</label>
                         <input id="MinimumCountries" type="number" is="emby-input" min="1" max="10" />
                         <div class="fieldDescription">En dessous, l'élément n'est pas modifié (la classification officielle reste utilisée).</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="FallbackToAllCountries" type="checkbox" is="emby-checkbox" />
+                            <span>Utiliser tous les pays pour les films peu diffusés</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Si les pays choisis ne donnent pas assez de classifications, toutes celles connues de TMDB sont utilisées.
+                        </div>
                     </div>
                     <div class="verticalSection">
                         <h3 class="sectionTitle">Règles par mots-clés</h3>
@@ -112,6 +124,16 @@
                             Le plugin n'y touchera plus.
                         </div>
                     </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="DryRun" type="checkbox" is="emby-checkbox" />
+                            <span>Mode simulation : ne rien modifier</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Les âges sont calculés et écrits dans les journaux (« [simulation] Titre : 12 -> 16 ») sans toucher aux films.
+                            Pratique pour vérifier un changement de réglage avant de l'appliquer.
+                        </div>
+                    </div>
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Enregistrer</span>
@@ -130,8 +152,9 @@
                 // Identique à KeywordRules.Default côté serveur.
                 var defaultKeywordRules =
                     '18: pornography, erotic movie, softcore\n'
-                    + '16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, incest, torture, gore, drug addiction, heroin, suicide\n'
-                    + '14: sex, drug use, cocaine';
+                    + '16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller\n'
+                    + '14: sex, drug use, cocaine, torture\n'
+                    + '12: suicide';
 
                 page.querySelector('#ResetKeywordRules').addEventListener('click', function () {
                     page.querySelector('#KeywordRules').value = defaultKeywordRules;
@@ -147,6 +170,8 @@
                         config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
                         config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
                         config.ShowOnDetails = page.querySelector('#ShowOnDetails').checked;
+                        config.FallbackToAllCountries = page.querySelector('#FallbackToAllCountries').checked;
+                        config.DryRun = page.querySelector('#DryRun').checked;
                         config.KeywordMode = page.querySelector('#KeywordMode').value;
                         config.KeywordRules = page.querySelector('#KeywordRules').value;
                         config.LibraryIds = Array.prototype.map.call(
@@ -188,11 +213,13 @@
                         renderLibraries(results[1], config.LibraryIds);
                         page.querySelector('#Enabled').checked = config.Enabled;
                         page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
-                        page.querySelector('#Countries').value = config.Countries || 'FR,DE,US,GB';
+                        page.querySelector('#Countries').value = config.Countries || 'FR,DE,US,GB,NL,IE,AU,BR,ES,CA';
                         // L'énumération peut arriver en texte ou en nombre selon la sérialisation.
-                        var strategies = { 0: 'Median', 1: 'Maximum', 2: 'UpperMedian' };
+                        var strategies = { 0: 'Median', 1: 'Maximum', 2: 'UpperMedian', 3: 'Strict' };
                         page.querySelector('#Strategy').value = strategies[config.Strategy] || config.Strategy || 'UpperMedian';
                         page.querySelector('#ShowOnDetails').checked = !!config.ShowOnDetails;
+                        page.querySelector('#FallbackToAllCountries').checked = config.FallbackToAllCountries !== false;
+                        page.querySelector('#DryRun').checked = !!config.DryRun;
                         var keywordModes = { 0: 'Disabled', 1: 'Simulate', 2: 'Apply' };
                         page.querySelector('#KeywordMode').value = keywordModes[config.KeywordMode] || config.KeywordMode || 'Simulate';
                         page.querySelector('#KeywordRules').value = config.KeywordRules || defaultKeywordRules;

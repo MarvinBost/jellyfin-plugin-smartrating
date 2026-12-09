@@ -41,6 +41,9 @@ public enum ProcessOutcome
     /// <summary>Classification mise à jour.</summary>
     Updated,
 
+    /// <summary>Mode simulation : la classification aurait été mise à jour.</summary>
+    WouldUpdate,
+
     /// <summary>Bibliothèque non sélectionnée : élément ignoré.</summary>
     Excluded,
 
@@ -113,6 +116,12 @@ public sealed class SmartRatingService
             // Bibliothèque désélectionnée : on rend l'élément dans son état d'origine.
             if (written is not null && string.Equals(item.CustomRating, written, StringComparison.Ordinal))
             {
+                if (config.DryRun)
+                {
+                    _logger.LogInformation("{Name} : [simulation] bibliothèque non sélectionnée, la classification calculée serait retirée", item.Name);
+                    return ProcessOutcome.Excluded;
+                }
+
                 await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
@@ -142,7 +151,7 @@ public sealed class SmartRatingService
             _logger.LogDebug("{Name} : classification manuelle « {Rating} » conservée", item.Name, item.CustomRating);
 
             // La fiche ne doit plus afficher l'âge calculé : on remet la classification officielle d'origine.
-            if (_state.GetBackup(item.Id) is not null)
+            if (_state.GetBackup(item.Id) is not null && !config.DryRun)
             {
                 await RestoreOfficialRatingAsync(item, cancellationToken).ConfigureAwait(false);
             }
@@ -173,6 +182,19 @@ public sealed class SmartRatingService
         var levels = GetLevels();
         var result = RatingCalculator.Compute(selected, ResolveAge, levels, config.Strategy, config.MinimumCountries);
         var found = string.Join(", ", selected.Select(kv => $"{kv.Key}={kv.Value}"));
+        var fallback = false;
+
+        // Film peu diffusé : les pays choisis ne suffisent pas, on prend tous ceux que TMDB connaît.
+        if (result is null && config.FallbackToAllCountries && all.Count > selected.Count)
+        {
+            var everywhere = all.ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
+            result = RatingCalculator.Compute(everywhere, ResolveAge, levels, config.Strategy, config.MinimumCountries);
+            fallback = result is not null;
+            if (!fallback)
+            {
+                found = string.Join(", ", everywhere.Select(kv => $"{kv.Key}={kv.Value}"));
+            }
+        }
 
         // Âge de départ : celui des pays, sinon (pas assez de pays) la classification officielle actuelle.
         // Si la fiche affiche l'âge calculé, la vraie classification officielle est dans la sauvegarde.
@@ -180,7 +202,9 @@ public sealed class SmartRatingService
         var official = backup is not null ? backup.OfficialRating : item.OfficialRating;
 
         int? baseAge = result?.FinalAge;
-        var detail = result?.Describe() ?? $"{found} (pas assez de pays, classification officielle : {official ?? "aucune"})";
+        var detail = result is null
+            ? $"{found} (pas assez de pays, classification officielle : {official ?? "aucune"})"
+            : (fallback ? "tous pays : " : string.Empty) + result.Describe();
         if (baseAge is null && !string.IsNullOrEmpty(official))
         {
             baseAge = _localization.GetRatingScore(official, item.GetPreferredMetadataCountryCode())?.Score;
@@ -211,6 +235,12 @@ public sealed class SmartRatingService
         // Rien de calculé par les pays et aucun mot-clé appliqué : on garde la classification officielle.
         if (result is null && finalAge == baseAge)
         {
+            if (config.DryRun)
+            {
+                _logger.LogInformation("{Name} : [simulation] pas assez de classifications ({Found}), classification officielle conservée", item.Name, found);
+                return ProcessOutcome.NoData;
+            }
+
             _logger.LogInformation("{Name} : pas assez de classifications ({Found})", item.Name, found);
 
             // Une valeur écrite auparavant (ex. par une règle depuis retirée) ne doit pas rester figée.
@@ -246,10 +276,23 @@ public sealed class SmartRatingService
             return ProcessOutcome.Unchanged;
         }
 
+        // Âge actuellement appliqué : celui écrit par le plugin, sinon la classification officielle.
+        var previous = !string.IsNullOrEmpty(item.CustomRating) ? item.CustomRating : official ?? "aucune";
+        if (config.DryRun)
+        {
+            if (!string.Equals(previous, ratingString, StringComparison.Ordinal))
+            {
+                _logger.LogInformation("{Name} : [simulation] {Previous} -> {Rating} ({Detail})", item.Name, previous, ratingString, detail);
+                return ProcessOutcome.WouldUpdate;
+            }
+
+            return ProcessOutcome.Unchanged;
+        }
+
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _logger.LogInformation("{Name} : {Detail}", item.Name, detail);
+            _logger.LogInformation("{Name} : {Previous} -> {Rating} ({Detail})", item.Name, previous, ratingString, detail);
             await ApplyAsync(item, ratingString, config.ShowOnDetails, cancellationToken).ConfigureAwait(false);
             _state.Set(item.Id, ratingString);
         }
@@ -405,7 +448,13 @@ public sealed class SmartRatingService
 
     private int? ResolveAge(string certification, string country)
     {
-        // On s'appuie sur les tables de classification de Jellyfin lui-même (US R = 17, UK 15 = 15, FSK 16 = 16...).
+        // Corrections du plugin d'abord (ex. PG australien), puis les tables de Jellyfin (US R = 17, FSK 16 = 16...).
+        var corrected = CertificationTable.Lookup(certification, country);
+        if (corrected is not null)
+        {
+            return corrected;
+        }
+
         var score = _localization.GetRatingScore(certification, country.ToLowerInvariant());
         return score?.Score;
     }

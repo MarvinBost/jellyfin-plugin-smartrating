@@ -1,3 +1,4 @@
+using System.Linq;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.SmartRating.Configuration;
@@ -17,7 +18,12 @@ public enum CombineStrategy
     /// Médiane haute : avec un nombre pair de pays, la plus haute des deux valeurs centrales.
     /// Un pays laxiste (ex. « Tous publics ») ne peut plus faire baisser le résultat par la moyenne.
     /// </summary>
-    UpperMedian = 2
+    UpperMedian = 2,
+
+    /// <summary>
+    /// Stricte : 75e percentile. L'âge retenu est celui qu'au moins un quart des pays jugent nécessaire.
+    /// </summary>
+    Strict = 3
 }
 
 /// <summary>
@@ -40,6 +46,18 @@ public enum KeywordRulesMode
 /// </summary>
 public class PluginConfiguration : BasePluginConfiguration
 {
+    /// <summary>Panel de pays par défaut depuis la 1.4.0.</summary>
+    public const string DefaultCountries = "FR,DE,US,GB,NL,IE,AU,BR,ES,CA";
+
+    /// <summary>Version actuelle du format de configuration.</summary>
+    public const int CurrentConfigVersion = 2;
+
+    /// <summary>
+    /// Gets or sets the configuration format version, used to upgrade the old defaults.
+    /// Absent from configurations saved before 1.4.0, hence 0 by default.
+    /// </summary>
+    public int ConfigVersion { get; set; }
+
     /// <summary>
     /// Gets or sets a value indicating whether the plugin updates items automatically when they change.
     /// </summary>
@@ -53,7 +71,13 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// Gets or sets the comma separated list of ISO 3166-1 country codes to use.
     /// </summary>
-    public string Countries { get; set; } = "FR,DE,US,GB";
+    public string Countries { get; set; } = DefaultCountries;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether every country known to TMDB is used when the selected countries
+    /// give fewer ratings than <see cref="MinimumCountries"/>.
+    /// </summary>
+    public bool FallbackToAllCountries { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the strategy used to combine the ages.
@@ -69,6 +93,11 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether a custom rating entered by hand in Jellyfin is kept as is.
     /// </summary>
     public bool RespectManualRatings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the plugin only logs the ages it would write, without changing anything.
+    /// </summary>
+    public bool DryRun { get; set; }
 
     /// <summary>
     /// Gets or sets how the keyword rules are used.
@@ -93,4 +122,39 @@ public class PluginConfiguration : BasePluginConfiguration
 #pragma warning disable CA1819 // Les tableaux sont requis pour la sérialisation XML de la configuration.
     public string[] LibraryIds { get; set; } = [];
 #pragma warning restore CA1819
+
+    /// <summary>
+    /// Met à jour une configuration enregistrée par une version précédente : les anciennes valeurs par défaut
+    /// sont remplacées par les nouvelles, les valeurs choisies par l'utilisateur sont conservées.
+    /// </summary>
+    /// <returns>True si la configuration a changé et doit être enregistrée.</returns>
+    public bool Upgrade()
+    {
+        if (ConfigVersion >= CurrentConfigVersion)
+        {
+            return false;
+        }
+
+        if (ConfigVersion < 2)
+        {
+            var countries = string.Join(',', (Countries ?? string.Empty)
+                .Split([',', ';', ' '], System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries)
+                .Select(c => c.ToUpperInvariant()));
+            if (countries is "FR,DE,US,GB" or "FR,DE,US,UK")
+            {
+                Countries = DefaultCountries;
+            }
+
+            if (string.Equals(NormalizeLines(KeywordRules), NormalizeLines(Services.KeywordRules.DefaultV13), System.StringComparison.Ordinal))
+            {
+                KeywordRules = Services.KeywordRules.Default;
+            }
+        }
+
+        ConfigVersion = CurrentConfigVersion;
+        return true;
+    }
+
+    private static string NormalizeLines(string? text) =>
+        string.Join('\n', (text ?? string.Empty).Replace("\r", string.Empty, System.StringComparison.Ordinal).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
 }

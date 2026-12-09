@@ -7,6 +7,21 @@ The section of each version is shown in Jellyfin's plugin catalog and in the Git
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
+Calibrated on a real library of 1,150 titles.
+
+### Added
+- **Ten countries by default**: FR, DE, US, GB, NL, IE, AU, BR, ES and CA. With ten opinions, one very lenient board (often France) or one very strict board (the US, where R becomes 18) weighs much less. For example, *Pretty Woman*, *Rain Man* and *Good Will Hunting* go from 16 to 12, while *American Pie* reaches 16 from the countries alone. Installations still on the old default (`FR,DE,US,GB`) are switched automatically; a custom list is kept.
+- **Corrected rating table**, checked before Jellyfin's own tables. Jellyfin 12.2 rates the Australian `PG` and `M` as 15, the Irish `PG` as 12 and the Spanish `7` as 11; they now count as 8, 13, 8 and 7. Greek and Hong Kong ratings, unknown to Jellyfin, are recognized too.
+- **Fallback to every country** (on by default): when the selected countries give too few ratings, as for many French comedies, every certification known to TMDB is used.
+- **Strict** method (75th percentile): the age that at least a quarter of the countries consider necessary. Optional, between the upper median and the maximum.
+- **Simulation mode** for the whole plugin: ages are computed and logged (`[simulation] Title: 12 -> 16`) without changing anything, to check a new setting before applying it.
+- Each update is now logged with the previous and the new age (`Title: 12 -> 16 (details)`).
+
+### Changed
+- Keyword rules: `torture` lowered to 14 and `suicide` to 12, because family films carry them too (*L'Aile ou la Cuisse*, *Le Grand Bleu*); added `sexual abuse`, `strip club`, `prostitute`, `prostitution` and `erotic thriller` at 16. Unchanged 1.3.0 default rules are replaced automatically; edited rules are kept.
+
 ## [1.3.0] - 2026-12-09
 
 ### Added

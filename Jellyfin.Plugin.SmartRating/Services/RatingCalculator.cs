@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.SmartRating.Services;
 /// Résultat du calcul pour un élément.
 /// </summary>
 /// <param name="AgesByCountry">Âge retenu pour chaque pays reconnu.</param>
-/// <param name="RawAge">Âge brut calculé (médiane ou maximum).</param>
+/// <param name="RawAge">Âge brut calculé (médiane, percentile ou maximum).</param>
 /// <param name="FinalAge">Âge arrondi au palier Jellyfin supérieur.</param>
 public sealed record RatingResult(IReadOnlyDictionary<string, int> AgesByCountry, double RawAge, int FinalAge)
 {
@@ -69,6 +69,7 @@ public static class RatingCalculator
         {
             CombineStrategy.Maximum => sorted[^1],
             CombineStrategy.UpperMedian => sorted[sorted.Length / 2],
+            CombineStrategy.Strict => sorted[(int)Math.Ceiling(0.75 * sorted.Length) - 1],
             _ => Median(sorted)
         };
 
