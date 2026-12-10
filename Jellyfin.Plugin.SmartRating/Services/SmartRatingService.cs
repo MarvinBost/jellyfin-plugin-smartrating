@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -61,7 +62,9 @@ public sealed class SmartRatingService
     private readonly TmdbCertificationClient _tmdb;
     private readonly RatingStateStore _state;
     private readonly ILogger<SmartRatingService> _logger;
+    private static readonly TimeSpan _ownUpdateWindow = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _writeLock = new(1);
+    private readonly ConcurrentDictionary<Guid, DateTime> _ownWrites = new();
     private (string Text, KeywordRules Rules)? _keywordRulesCache;
 
     /// <summary>
@@ -94,6 +97,28 @@ public sealed class SmartRatingService
     /// <param name="item">Élément.</param>
     /// <returns>True pour un film ou une série.</returns>
     public static bool IsSupported(BaseItem item) => item is Movie or Series;
+
+    /// <summary>
+    /// Indique si la dernière modification de l'élément vient du plugin lui-même (il y a moins de 30 secondes).
+    /// Évite de recalculer un élément juste parce que le plugin vient de l'enregistrer.
+    /// </summary>
+    /// <param name="id">Identifiant de l'élément.</param>
+    /// <returns>True si l'événement de modification a été provoqué par le plugin.</returns>
+    public bool IsOwnUpdate(Guid id)
+    {
+        if (!_ownWrites.TryGetValue(id, out var at))
+        {
+            return false;
+        }
+
+        if (DateTime.UtcNow - at <= _ownUpdateWindow)
+        {
+            return true;
+        }
+
+        _ownWrites.TryRemove(id, out _);
+        return false;
+    }
 
     /// <summary>
     /// Traite un élément.
@@ -397,6 +422,7 @@ public sealed class SmartRatingService
         {
             SyncOfficialRating(item, null, false);
             item.OnMetadataChanged();
+            _ownWrites[item.Id] = DateTime.UtcNow;
             await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("{Name} : classification officielle d'origine rétablie ({Rating})", item.Name, item.OfficialRating ?? "aucune");
         }
@@ -480,6 +506,7 @@ public sealed class SmartRatingService
 
         // Recalcule InheritedParentalRatingValue, la valeur réellement filtrée en base.
         item.OnMetadataChanged();
+        _ownWrites[item.Id] = DateTime.UtcNow;
         await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
 
         // Les saisons et épisodes héritent de la classification personnalisée de la série :

@@ -7,6 +7,15 @@ The section of each version is shown in Jellyfin's plugin catalog and in the Git
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-10
+
+### Changed
+- Keyword rules: `torture` removed from the default rules. It is put on too many all-audience films (*L'Aile ou la Cuisse*, *Indiana Jones and the Temple of Doom*). Unchanged 1.4.0 default rules are replaced automatically; edited rules are kept.
+
+### Fixed
+- A title saved by the plugin was processed a second time right away, because Jellyfin reports the save as a change. Its log lines appeared twice.
+- The end-of-task log line showed empty quotes (`Smart Rating terminé"" : …`).
+
 ## [1.4.0] - 2026-12-09
 
 Calibrated on a real library of 1,150 titles.

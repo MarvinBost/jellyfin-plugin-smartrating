@@ -86,10 +86,15 @@ public sealed class RecalculateRatingsTask : IScheduledTask
             progress.Report(100.0 * (i + 1) / items.Count);
         }
 
-        _logger.LogInformation(
-            "Smart Rating terminé{Mode} : {Summary}",
-            Plugin.Instance?.Configuration.DryRun == true ? " (simulation, rien n'a été modifié)" : string.Empty,
-            string.Join(", ", counts.Select(kv => $"{kv.Key}={kv.Value}")));
+        var summary = string.Join(", ", counts.Select(kv => $"{kv.Key}={kv.Value}"));
+        if (Plugin.Instance?.Configuration.DryRun == true)
+        {
+            _logger.LogInformation("Smart Rating terminé (simulation, rien n'a été modifié) : {Summary}", summary);
+        }
+        else
+        {
+            _logger.LogInformation("Smart Rating terminé : {Summary}", summary);
+        }
     }
 
     /// <inheritdoc />

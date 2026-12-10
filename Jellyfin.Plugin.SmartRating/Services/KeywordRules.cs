@@ -20,10 +20,17 @@ public sealed class KeywordRules
 {
     /// <summary>
     /// Règles proposées par défaut : uniquement des thèmes clairement adultes.
-    /// Calibrées sur une bibliothèque réelle : « torture » et « suicide » portent aussi des films familiaux
-    /// (L'Aile ou la Cuisse, Le Grand Bleu...), d'où un âge plus bas.
+    /// Calibrées sur une bibliothèque réelle : « suicide » porte aussi des films familiaux (Le Grand Bleu...),
+    /// d'où un âge plus bas ; « torture » est retiré, car il est posé sur trop de films tout public (L'Aile ou la Cuisse).
     /// </summary>
     public const string Default =
+        "18: pornography, erotic movie, softcore\n"
+        + "16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller\n"
+        + "14: sex, drug use, cocaine\n"
+        + "12: suicide";
+
+    /// <summary>Règles par défaut de la version 1.4.0, remplacées automatiquement si elles n'ont pas été modifiées.</summary>
+    public const string DefaultV14 =
         "18: pornography, erotic movie, softcore\n"
         + "16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller\n"
         + "14: sex, drug use, cocaine, torture\n"

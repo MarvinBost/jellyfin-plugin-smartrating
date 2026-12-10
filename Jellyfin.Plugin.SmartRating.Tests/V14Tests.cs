@@ -79,8 +79,23 @@ public class V14Tests
         Assert.Equal("16: gore", config.KeywordRules);
     }
 
+    [Fact]
+    public void Upgrade_RemplaceLesReglesParDefautDeLa140()
+    {
+        var config = new PluginConfiguration { ConfigVersion = 2, Countries = "FR,DE", KeywordRules = KeywordRules.DefaultV14 };
+
+        Assert.True(config.Upgrade());
+        Assert.Equal(KeywordRules.Default, config.KeywordRules);
+        Assert.Equal("FR,DE", config.Countries);
+    }
+
+    [Fact]
+    public void Torture_NestPlusUneRegleParDefaut()
+    {
+        Assert.Null(KeywordRules.Parse(KeywordRules.Default).Evaluate(["torture"]));
+    }
+
     [Theory]
-    [InlineData("torture", 14)]
     [InlineData("suicide", 12)]
     [InlineData("strip club", 16)]
     [InlineData("prostitute", 16)]

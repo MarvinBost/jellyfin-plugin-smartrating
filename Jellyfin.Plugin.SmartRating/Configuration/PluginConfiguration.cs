@@ -50,7 +50,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public const string DefaultCountries = "FR,DE,US,GB,NL,IE,AU,BR,ES,CA";
 
     /// <summary>Version actuelle du format de configuration.</summary>
-    public const int CurrentConfigVersion = 2;
+    public const int CurrentConfigVersion = 3;
 
     /// <summary>
     /// Gets or sets the configuration format version, used to upgrade the old defaults.
@@ -145,10 +145,14 @@ public class PluginConfiguration : BasePluginConfiguration
                 Countries = DefaultCountries;
             }
 
-            if (string.Equals(NormalizeLines(KeywordRules), NormalizeLines(Services.KeywordRules.DefaultV13), System.StringComparison.Ordinal))
-            {
-                KeywordRules = Services.KeywordRules.Default;
-            }
+        }
+
+        // Règles par défaut d'une version précédente, jamais modifiées : remplacées par les nouvelles.
+        var rules = NormalizeLines(KeywordRules);
+        if (string.Equals(rules, NormalizeLines(Services.KeywordRules.DefaultV13), System.StringComparison.Ordinal)
+            || string.Equals(rules, NormalizeLines(Services.KeywordRules.DefaultV14), System.StringComparison.Ordinal))
+        {
+            KeywordRules = Services.KeywordRules.Default;
         }
 
         ConfigVersion = CurrentConfigVersion;

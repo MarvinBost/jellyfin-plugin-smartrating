@@ -74,6 +74,12 @@ public sealed class LibraryListener : IHostedService, IDisposable
             return;
         }
 
+        // Modification faite par le plugin lui-même : inutile de recalculer.
+        if (_service.IsOwnUpdate(e.Item.Id))
+        {
+            return;
+        }
+
         // Dédoublonnage : un scan déclenche souvent plusieurs événements pour le même élément.
         if (_pending.TryAdd(e.Item.Id, 0))
         {

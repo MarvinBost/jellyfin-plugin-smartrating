@@ -137,13 +137,14 @@ for example, is rated 12 in France and Germany. Keyword rules use the tags Jelly
 ```
 18: pornography, erotic movie, softcore
 16: teen sex comedy, sex comedy, nudity, full frontal nudity, sex scene, rape, sexual assault, sexual abuse, incest, gore, drug addiction, heroin, strip club, prostitute, prostitution, erotic thriller
-14: sex, drug use, cocaine, torture
+14: sex, drug use, cocaine
 12: suicide
 ```
 
 These defaults were checked against a real library of 1,150 titles: with ten countries, the adult tags above
-(rape, gore, drugs, strip club…) are never found on a title rated 10 or under. `torture` and `suicide` are
-lower because family films carry them too (_L'Aile ou la Cuisse_, _Le Grand Bleu_).
+(rape, gore, drugs, strip club…) are never found on a title rated 10 or under. `suicide` is
+lower because family films carry it too (_Le Grand Bleu_). `torture` is left out: it is put on too many
+all-audience films (_L'Aile ou la Cuisse_, _Indiana Jones and the Temple of Doom_).
 
 - One line per age, keywords separated by commas. Lines starting with `#` are ignored.
 - Rules **only raise** the age: final age = max(country age, highest matching rule), rounded up to the next profile level.

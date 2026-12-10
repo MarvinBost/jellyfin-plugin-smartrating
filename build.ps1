@@ -1,7 +1,7 @@
 ﻿# Compile le plugin et prépare le dossier à copier dans le répertoire "plugins" du serveur Jellyfin.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$version = '1.4.0.0'
+$version = '1.4.1.0'
 $out = Join-Path $root "dist\SmartRating_$version"
 
 dotnet test (Join-Path $root 'Jellyfin.Plugin.SmartRating.Tests')
