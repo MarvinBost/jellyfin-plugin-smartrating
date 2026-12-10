@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MarvinBost/jellyfin-plugin-smartrating/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.4.1.0",
+        "changelog": "### Changed\n- Keyword rules: `torture` removed from the default rules. It is put on too many all-audience films (*L'Aile ou la Cuisse*, *Indiana Jones and the Temple of Doom*). Unchanged 1.4.0 default rules are replaced automatically; edited rules are kept.\n\n### Fixed\n- A title saved by the plugin was processed a second time right away, because Jellyfin reports the save as a change. Its log lines appeared twice.\n- The end-of-task log line showed empty quotes (`Smart Rating terminé\"\" : …`).\n\n",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/MarvinBost/jellyfin-plugin-smartrating/releases/download/v1.4.1/smart-rating_1.4.1.zip",
+        "checksum": "283514d9ffe1a7b9f47868868dd8bab8",
+        "timestamp": "2026-12-10T06:47:07Z"
+      },
+      {
         "version": "1.4.0.0",
         "changelog": "Calibrated on a real library of 1,150 titles.\n\n### Added\n- **Ten countries by default**: FR, DE, US, GB, NL, IE, AU, BR, ES and CA. With ten opinions, one very lenient board (often France) or one very strict board (the US, where R becomes 18) weighs much less. For example, *Pretty Woman*, *Rain Man* and *Good Will Hunting* go from 16 to 12, while *American Pie* reaches 16 from the countries alone. Installations still on the old default (`FR,DE,US,GB`) are switched automatically; a custom list is kept.\n- **Corrected rating table**, checked before Jellyfin's own tables. Jellyfin 12.2 rates the Australian `PG` and `M` as 15, the Irish `PG` as 12 and the Spanish `7` as 11; they now count as 8, 13, 8 and 7. Greek and Hong Kong ratings, unknown to Jellyfin, are recognized too.\n- **Fallback to every country** (on by default): when the selected countries give too few ratings, as for many French comedies, every certification known to TMDB is used.\n- **Strict** method (75th percentile): the age that at least a quarter of the countries consider necessary. Optional, between the upper median and the maximum.\n- **Simulation mode** for the whole plugin: ages are computed and logged (`[simulation] Title: 12 -> 16`) without changing anything, to check a new setting before applying it.\n- Each update is now logged with the previous and the new age (`Title: 12 -> 16 (details)`).\n\n### Changed\n- Keyword rules: `torture` lowered to 14 and `suicide` to 12, because family films carry them too (*L'Aile ou la Cuisse*, *Le Grand Bleu*); added `sexual abuse`, `strip club`, `prostitute`, `prostitution` and `erotic thriller` at 16. Unchanged 1.3.0 default rules are replaced automatically; edited rules are kept.\n\n",
         "targetAbi": "12.2.0.0",
