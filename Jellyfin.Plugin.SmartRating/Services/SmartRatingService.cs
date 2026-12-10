@@ -375,7 +375,7 @@ public sealed class SmartRatingService
     {
         if (showOnDetails)
         {
-            return !string.Equals(item.OfficialRating, rating, StringComparison.Ordinal)
+            return !string.Equals(item.OfficialRating, DisplayText(item, rating), StringComparison.Ordinal)
                 || !(item.LockedFields ?? []).Contains(MetadataField.OfficialRating);
         }
 
@@ -397,7 +397,7 @@ public sealed class SmartRatingService
                 _state.SetBackup(item.Id, new OfficialRatingBackup(item.OfficialRating, locked.Contains(MetadataField.OfficialRating)));
             }
 
-            item.OfficialRating = rating;
+            item.OfficialRating = DisplayText(item, rating);
             if (!locked.Contains(MetadataField.OfficialRating))
             {
                 item.LockedFields = [.. locked, MetadataField.OfficialRating];
@@ -413,6 +413,20 @@ public sealed class SmartRatingService
 
             _state.SetBackup(item.Id, null);
         }
+    }
+
+    /// <summary>
+    /// Texte affiché sur la fiche : libellé du pays de la bibliothèque (« -12 », « PG-13 »...) ou âge en chiffre.
+    /// </summary>
+    private static string DisplayText(BaseItem item, string rating)
+    {
+        if (!Config.UseCountryLabels
+            || !int.TryParse(rating, NumberStyles.Integer, CultureInfo.InvariantCulture, out var age))
+        {
+            return rating;
+        }
+
+        return RatingLabels.For(age, item.GetPreferredMetadataCountryCode());
     }
 
     private async Task RestoreOfficialRatingAsync(BaseItem item, CancellationToken cancellationToken)

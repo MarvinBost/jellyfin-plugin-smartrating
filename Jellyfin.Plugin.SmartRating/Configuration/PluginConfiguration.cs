@@ -117,6 +117,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool ShowOnDetails { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the age shown on the item's page uses the rating labels of the
+    /// library's country (« Tous publics », « -12 », « PG-13 »...) when one matches the age exactly.
+    /// </summary>
+    public bool UseCountryLabels { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the ids of the libraries to process. Empty means every library.
     /// </summary>
 #pragma warning disable CA1819 // Les tableaux sont requis pour la sérialisation XML de la configuration.

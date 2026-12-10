@@ -7,6 +7,11 @@ The section of each version is shown in Jellyfin's plugin catalog and in the Git
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
+### Added
+- **Country labels on the item's page** (on by default, used with *Show the computed age on the item's page*): the age is shown with the rating labels of the library's metadata country instead of a bare number. France: `Tous publics`, `-10`, `-12`, `-16`, `-18`; USA: `G`, `PG`, `PG-13`; Germany: `FSK-0` to `FSK-18`; UK: `GB-U`, `GB-12A`, `GB-18`. When the country has no rating for the computed age (13 in France, for example), the number is shown, so the page always matches what the profile allows. Jellyfin reads every label with the same age. Parental filtering itself does not change: it still uses the custom rating.
+
 ## [1.4.1] - 2026-12-10
 
 ### Changed

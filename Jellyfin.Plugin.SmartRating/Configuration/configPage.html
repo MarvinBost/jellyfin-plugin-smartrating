@@ -116,6 +116,17 @@
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
+                            <input id="UseCountryLabels" type="checkbox" is="emby-checkbox" />
+                            <span>Afficher les libellés du pays de la bibliothèque</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Selon le pays des métadonnées de la bibliothèque : « Tous publics », « -12 », « -16 » en France,
+                            « PG-13 » aux États-Unis, « FSK-12 » en Allemagne, « GB-12A » au Royaume-Uni. Si le pays n'a pas
+                            de classification pour l'âge calculé (13 ans en France, par exemple), l'âge est affiché en chiffre.
+                        </div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
                             <input id="RespectManualRatings" type="checkbox" is="emby-checkbox" />
                             <span>Conserver les classifications personnalisées saisies à la main</span>
                         </label>
@@ -170,6 +181,7 @@
                         config.MinimumCountries = parseInt(page.querySelector('#MinimumCountries').value, 10) || 1;
                         config.RespectManualRatings = page.querySelector('#RespectManualRatings').checked;
                         config.ShowOnDetails = page.querySelector('#ShowOnDetails').checked;
+                        config.UseCountryLabels = page.querySelector('#UseCountryLabels').checked;
                         config.FallbackToAllCountries = page.querySelector('#FallbackToAllCountries').checked;
                         config.DryRun = page.querySelector('#DryRun').checked;
                         config.KeywordMode = page.querySelector('#KeywordMode').value;
@@ -218,6 +230,7 @@
                         var strategies = { 0: 'Median', 1: 'Maximum', 2: 'UpperMedian', 3: 'Strict' };
                         page.querySelector('#Strategy').value = strategies[config.Strategy] || config.Strategy || 'UpperMedian';
                         page.querySelector('#ShowOnDetails').checked = !!config.ShowOnDetails;
+                        page.querySelector('#UseCountryLabels').checked = config.UseCountryLabels !== false;
                         page.querySelector('#FallbackToAllCountries').checked = config.FallbackToAllCountries !== false;
                         page.querySelector('#DryRun').checked = !!config.DryRun;
                         var keywordModes = { 0: 'Disabled', 1: 'Simulate', 2: 'Apply' };
