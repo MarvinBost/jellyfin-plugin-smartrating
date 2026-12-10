@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MarvinBost/jellyfin-plugin-smartrating/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "changelog": "### Added\n- **Country labels on the item's page** (on by default, used with *Show the computed age on the item's page*): the age is shown with the rating labels of the library's metadata country instead of a bare number. France: `Tous publics`, `-10`, `-12`, `-16`, `-18`; USA: `G`, `PG`, `PG-13`; Germany: `FSK-0` to `FSK-18`; UK: `GB-U`, `GB-12A`, `GB-18`. When the country has no rating for the computed age (13 in France, for example), the number is shown, so the page always matches what the profile allows. Jellyfin reads every label with the same age. Parental filtering itself does not change: it still uses the custom rating.\n\n",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/MarvinBost/jellyfin-plugin-smartrating/releases/download/v1.5.0/smart-rating_1.5.0.zip",
+        "checksum": "65b4f49b197440e1eb7eaf16f7798115",
+        "timestamp": "2026-12-10T07:13:32Z"
+      },
+      {
         "version": "1.4.1.0",
         "changelog": "### Changed\n- Keyword rules: `torture` removed from the default rules. It is put on too many all-audience films (*L'Aile ou la Cuisse*, *Indiana Jones and the Temple of Doom*). Unchanged 1.4.0 default rules are replaced automatically; edited rules are kept.\n\n### Fixed\n- A title saved by the plugin was processed a second time right away, because Jellyfin reports the save as a change. Its log lines appeared twice.\n- The end-of-task log line showed empty quotes (`Smart Rating terminé\"\" : …`).\n\n",
         "targetAbi": "12.2.0.0",
